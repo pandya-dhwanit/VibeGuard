@@ -30,35 +30,18 @@
     @apply bg-[#f8fafc] text-slate-900;
   }
 
-  /* Universal Light Theme High-Contrast Text Fixes */
+  /* Light Theme High-Contrast Defaults (allowing explicit Tailwind text classes to override) */
   html.light h1,
   html.light h2,
   html.light h3,
   html.light h4,
   html.light h5,
   html.light h6 {
-    color: #0f172a !important;
+    color: inherit;
   }
 
   html.light p {
-    color: #334155;
-  }
-
-  html.light label {
-    color: #1e293b !important;
-  }
-
-  html.light input,
-  html.light textarea,
-  html.light select {
-    color: #0f172a !important;
-    background-color: #ffffff !important;
-    border-color: #cbd5e1 !important;
-  }
-
-  html.light input::placeholder,
-  html.light textarea::placeholder {
-    color: #94a3b8 !important;
+    color: inherit;
   }
 }
 
@@ -98,7 +81,7 @@
 }
 
 .cyber-glow-emerald {
-  box-shadow: 0 10px 30px -10px rgba(16, 185, 129, 0.4), inset 0 1px 1px rgba(255, 255, 255, 0.15);
+  box-shadow: 0 10px 30px -10px rgba(168, 85, 247, 0.4), inset 0 1px 1px rgba(255, 255, 255, 0.15);
 }
 
 /* Float Animation */

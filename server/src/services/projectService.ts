@@ -83,6 +83,14 @@ export class ProjectService {
     return memoryStore.projects.get(projectId);
   }
 
+  public deleteProject(projectId: string): boolean {
+    memoryStore.projects.delete(projectId);
+    memoryStore.files.delete(projectId);
+    memoryStore.scans.delete(projectId);
+    memoryStore.vulnerabilities.delete(projectId);
+    return true;
+  }
+
   public listProjects(userId?: string): Project[] {
     let list = Array.from(memoryStore.projects.values());
     if (userId) {

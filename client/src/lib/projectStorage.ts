@@ -195,5 +195,41 @@ export const projectStorage = {
     } catch {
       return null;
     }
+  },
+
+  // Delete Project from Local Storage & Supabase
+  deleteProject: async (userId: string, projectId: string): Promise<void> => {
+    if (!userId || !projectId) return;
+    try {
+      // 1. Remove from local stored projects list
+      const stored = localStorage.getItem(`${PROJECTS_PREFIX}${userId}`);
+      if (stored) {
+        const list: Project[] = JSON.parse(stored);
+        const filtered = list.filter(p => p.id !== projectId);
+        localStorage.setItem(`${PROJECTS_PREFIX}${userId}`, JSON.stringify(filtered));
+      }
+      // 2. Clear stored files, vulns, and scans for this project
+      localStorage.removeItem(`${FILES_PREFIX}${projectId}`);
+      localStorage.removeItem(`${VULNS_PREFIX}${projectId}`);
+      localStorage.removeItem(`${SCANS_PREFIX}${projectId}`);
+      
+      // 3. Clear active project if it was this project
+      const activeId = localStorage.getItem(`${ACTIVE_PROJECT_PREFIX}${userId}`);
+      if (activeId === projectId) {
+        localStorage.removeItem(`${ACTIVE_PROJECT_PREFIX}${userId}`);
+      }
+    } catch (e) {
+      console.warn('[Storage] Error deleting project locally:', e);
+    }
+
+    // 4. Delete from Supabase if connected
+    if (supabase && userId && !userId.startsWith('usr_shyam_mock')) {
+      try {
+        await supabase.from('projects').delete().eq('id', projectId).eq('user_id', userId);
+        await supabase.from('vulnerabilities').delete().eq('project_id', projectId);
+      } catch (err) {
+        console.warn('[Storage] Supabase delete project notice:', err);
+      }
+    }
   }
 };

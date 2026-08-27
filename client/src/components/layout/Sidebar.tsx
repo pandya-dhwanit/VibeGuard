@@ -11,6 +11,8 @@ import {
   ScrollText,
   Lock,
   Scale,
+  Video,
+  Bot,
   ChevronRight
 } from 'lucide-react';
 import { useProject } from '../../context/ProjectContext';
@@ -29,6 +31,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, setCurrentTab }) =
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { id: 'projects', label: 'Projects', icon: FolderGit2 },
     { id: 'workspace', label: 'Scanner & Explorer', icon: ShieldCheck, highlight: true },
+    { id: 'ai-chatbot', label: 'AI Security Chatbot', icon: Bot, badge: 'AI' },
+    { id: 'learning-hub', label: 'Video & Docs Hub', icon: Video, badge: 'NEW' },
     { id: 'precode', label: 'AI Prompt Security Lab', icon: Zap },
     { id: 'findings', label: 'Findings & Analysis', icon: Flame },
     { id: 'providers', label: 'AI Providers Router', icon: Cpu },
@@ -95,11 +99,22 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, setCurrentTab }) =
                 <span className="tracking-wide">{item.label}</span>
               </div>
 
-              <ChevronRight
-                className={`w-3.5 h-3.5 transition-transform ${
-                  isActive ? 'text-cyan-500 dark:text-cyan-400 translate-x-0.5' : 'text-slate-400 dark:text-slate-600 opacity-0 group-hover:opacity-100'
-                }`}
-              />
+              <div className="flex items-center gap-1.5">
+                {item.badge && (
+                  <span className={`text-[9px] font-mono font-bold px-1.5 py-0.2 rounded border ${
+                    item.badge === 'AI'
+                      ? 'bg-cyan-500/20 text-cyan-400 border-cyan-500/30'
+                      : 'bg-rose-500/20 text-rose-400 border-rose-500/30'
+                  }`}>
+                    {item.badge}
+                  </span>
+                )}
+                <ChevronRight
+                  className={`w-3.5 h-3.5 transition-transform ${
+                    isActive ? 'text-cyan-500 dark:text-cyan-400 translate-x-0.5' : 'text-slate-400 dark:text-slate-600 opacity-0 group-hover:opacity-100'
+                  }`}
+                />
+              </div>
             </button>
           );
         })}

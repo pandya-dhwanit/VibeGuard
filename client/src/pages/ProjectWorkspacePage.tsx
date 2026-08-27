@@ -24,9 +24,13 @@ import { extractClientTaintFlows, TaintGraph, TaintNode } from '../lib/taintGrap
 
 interface ProjectWorkspacePageProps {
   initialView?: 'code' | 'taint';
+  setCurrentTab?: (tab: string) => void;
 }
 
-export const ProjectWorkspacePage: React.FC<ProjectWorkspacePageProps> = ({ initialView = 'code' }) => {
+export const ProjectWorkspacePage: React.FC<ProjectWorkspacePageProps> = ({
+  initialView = 'code',
+  setCurrentTab
+}) => {
   const {
     activeProject,
     activeFiles,
@@ -51,16 +55,21 @@ export const ProjectWorkspacePage: React.FC<ProjectWorkspacePageProps> = ({ init
     }
   }, [activeProject?.id, activeFiles.length]);
 
-  // Default select first file or vulnerable file if none selected
+  // Default select first file or vulnerable file if none selected or if selectedFile belongs to another project
   useEffect(() => {
-    if (activeFiles.length > 0 && !selectedFile) {
-      const target =
-        activeFiles.find((f) => f.path.includes('database.js')) ||
-        activeFiles.find((f) => f.path.includes('auth.js')) ||
-        activeFiles[0];
-      setSelectedFile(target);
+    if (activeFiles.length > 0) {
+      const isFileInActive = selectedFile && activeFiles.some(f => f.path === selectedFile.path);
+      if (!isFileInActive) {
+        const target =
+          activeFiles.find((f) => f.path.includes('database.js')) ||
+          activeFiles.find((f) => f.path.includes('auth.js')) ||
+          activeFiles[0];
+        setSelectedFile(target);
+      }
+    } else {
+      setSelectedFile(null);
     }
-  }, [activeFiles, selectedFile]);
+  }, [activeFiles, selectedFile?.path]);
 
   // When a vulnerability is clicked, open its file, highlight in Monaco, and open drawer
   const handleSelectVuln = (vuln: Vulnerability) => {
@@ -248,18 +257,23 @@ export const ProjectWorkspacePage: React.FC<ProjectWorkspacePageProps> = ({ init
             )}
           </div>
 
-          {/* Right Column: Finding Inspector Drawer */}
+          {/* Right Column: Finding Inspector Drawer with AI Chatbot */}
           {selectedVuln ? (
             <FindingInspectorDrawer
               vulnerability={selectedVuln}
               onClose={() => setSelectedVuln(null)}
+              onNavigateToLearningHub={() => {
+                if (setCurrentTab) {
+                  setCurrentTab('learning-hub');
+                }
+              }}
             />
           ) : (
             <div className="w-80 bg-[#0d1322] dark:bg-[#0d1322] bg-slate-50 p-6 flex flex-col items-center justify-center text-center font-mono shrink-0 border-l border-[#1f293d] dark:border-[#1f293d] border-slate-200">
               <ShieldCheck className="w-12 h-12 text-slate-500 mb-3" />
               <h4 className="text-xs font-bold text-slate-300 dark:text-slate-300 text-slate-800 uppercase">Detection Inspector Ready</h4>
               <p className="text-[11px] text-slate-400 mt-1">
-                Select any finding from the bottom diagnostic tray or file tree to inspect WHAT, WHERE, WHY, and jump to the exact highlighted line.
+                Select any finding from the bottom diagnostic tray to chat with VibeGuard AI, inspect root cause, and jump directly to highlighted code.
               </p>
             </div>
           )}

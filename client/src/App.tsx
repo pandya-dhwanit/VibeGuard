@@ -15,6 +15,8 @@ import { DependencyAuditPage } from './pages/DependencyAuditPage';
 import { IaCContainerAuditPage } from './pages/IaCContainerAuditPage';
 import { LandingPage } from './pages/LandingPage';
 import { TermsAndConditionsPage } from './pages/TermsAndConditionsPage';
+import { SecurityLearningHubPage } from './pages/SecurityLearningHubPage';
+import { AISecurityChatbotPage } from './pages/AISecurityChatbotPage';
 import { CreateProjectModal } from './components/projects/CreateProjectModal';
 import { GitHubImportModal } from './components/projects/GitHubImportModal';
 import { ThemeProvider } from './context/ThemeContext';
@@ -37,11 +39,15 @@ const AppContent: React.FC = () => {
       case 'projects':
         return <ProjectsPage setCurrentTab={setCurrentTab} />;
       case 'workspace':
-        return <ProjectWorkspacePage initialView="code" />;
+        return <ProjectWorkspacePage initialView="code" setCurrentTab={setCurrentTab} />;
+      case 'ai-chatbot':
+        return <AISecurityChatbotPage />;
+      case 'learning-hub':
+        return <SecurityLearningHubPage />;
       case 'security-rules':
         return <TermsAndConditionsPage onAccept={() => setCurrentTab('dashboard')} initialTab="guide" />;
       case 'taint-graph':
-        return <ProjectWorkspacePage initialView="taint" />;
+        return <ProjectWorkspacePage initialView="taint" setCurrentTab={setCurrentTab} />;
       case 'dependency-audit':
         return <DependencyAuditPage />;
       case 'iac-audit':

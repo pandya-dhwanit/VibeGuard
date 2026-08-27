@@ -9,7 +9,10 @@ import {
   FileCode2,
   ArrowRight,
   ExternalLink,
-  Github
+  Github,
+  Trash2,
+  CheckCircle2,
+  AlertTriangle
 } from 'lucide-react';
 import { useProject } from '../context/ProjectContext';
 import { ScoreGauge } from '../components/common/ScoreGauge';
@@ -22,10 +25,22 @@ interface ProjectsPageProps {
 }
 
 export const ProjectsPage: React.FC<ProjectsPageProps> = ({ setCurrentTab }) => {
-  const { projects, activeProject, setActiveProject, loadSampleProject } = useProject();
+  const { projects, activeProject, setActiveProject, selectProjectById, deleteProject, loadSampleProject } = useProject();
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [isUploadOpen, setIsUploadOpen] = useState(false);
   const [isGitHubOpen, setIsGitHubOpen] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  const handleDelete = async (e: React.MouseEvent, projectId: string) => {
+    e.stopPropagation();
+    if (confirmDeleteId === projectId) {
+      await deleteProject(projectId);
+      setConfirmDeleteId(null);
+    } else {
+      setConfirmDeleteId(projectId);
+      setTimeout(() => setConfirmDeleteId(null), 4000);
+    }
+  };
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
@@ -80,10 +95,15 @@ export const ProjectsPage: React.FC<ProjectsPageProps> = ({ setCurrentTab }) => 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {projects.map((proj) => {
           const isActive = activeProject?.id === proj.id;
+          const isConfirmingDelete = confirmDeleteId === proj.id;
+
           return (
             <div
               key={proj.id}
-              className={`p-6 rounded-2xl border transition-all duration-300 flex flex-col justify-between relative group card-3d transform-3d ${
+              onClick={() => {
+                selectProjectById(proj.id);
+              }}
+              className={`p-6 rounded-2xl border transition-all duration-300 flex flex-col justify-between relative group cursor-pointer ${
                 isActive
                   ? 'bg-cyan-50/70 dark:bg-[#131b2e] border-cyan-500 shadow-xl shadow-cyan-500/10'
                   : 'bg-white dark:bg-[#111726]/90 border-slate-200 dark:border-[#1f293d] hover:border-cyan-500/40 shadow-md'
@@ -92,11 +112,11 @@ export const ProjectsPage: React.FC<ProjectsPageProps> = ({ setCurrentTab }) => 
               <div>
                 {/* Header */}
                 <div className="flex items-start justify-between gap-2 mb-3">
-                  <div className="truncate">
+                  <div className="truncate flex-1">
                     <div className="flex items-center gap-2">
                       <h3 className="text-sm font-bold text-slate-900 dark:text-white font-mono truncate">{proj.name}</h3>
                       {isActive && (
-                        <span className="text-[9px] uppercase px-2 py-0.5 rounded-full bg-cyan-200 dark:bg-cyan-500/20 text-cyan-900 dark:text-cyan-300 font-mono font-extrabold border border-cyan-300 dark:border-cyan-500/30">
+                        <span className="text-[9px] uppercase px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 font-mono font-extrabold border border-cyan-500/30">
                           ACTIVE
                         </span>
                       )}
@@ -130,24 +150,45 @@ export const ProjectsPage: React.FC<ProjectsPageProps> = ({ setCurrentTab }) => 
                 </div>
               </div>
 
-              {/* Actions */}
+              {/* Actions & Delete */}
               <div className="pt-3 border-t border-slate-200 dark:border-[#1f293d] flex items-center justify-between gap-2">
-                <button
-                  onClick={() => {
-                    setActiveProject(proj);
-                    setIsUploadOpen(true);
-                  }}
-                  className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center gap-1"
-                >
-                  <Upload className="w-3 h-3" /> Upload Files
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      selectProjectById(proj.id);
+                      setIsUploadOpen(true);
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center gap-1"
+                  >
+                    <Upload className="w-3 h-3" /> Upload Files
+                  </button>
+
+                  <button
+                    onClick={(e) => handleDelete(e, proj.id)}
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-mono font-bold flex items-center gap-1 transition-all ${
+                      isConfirmingDelete
+                        ? 'bg-rose-600 text-white animate-pulse'
+                        : 'text-slate-400 hover:text-rose-500 hover:bg-rose-500/10'
+                    }`}
+                    title={isConfirmingDelete ? 'Click again to permanently delete' : 'Delete Project'}
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>{isConfirmingDelete ? 'Confirm?' : 'Delete'}</span>
+                  </button>
+                </div>
 
                 <button
-                  onClick={() => {
-                    setActiveProject(proj);
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    selectProjectById(proj.id);
                     setCurrentTab('workspace');
                   }}
-                  className="px-3.5 py-1.5 rounded-xl bg-cyan-100 dark:bg-cyan-500/10 hover:bg-cyan-200 dark:hover:bg-cyan-500/20 text-cyan-900 dark:text-cyan-300 font-bold text-xs border border-cyan-300 dark:border-cyan-500/20 hover:border-cyan-400 transition-all flex items-center gap-1 shadow-sm"
+                  className={`px-3.5 py-1.5 rounded-xl font-bold text-xs border transition-all flex items-center gap-1 shadow-sm ${
+                    isActive
+                      ? 'bg-cyan-600 hover:bg-cyan-500 text-white border-cyan-500'
+                      : 'bg-cyan-100 dark:bg-cyan-500/10 hover:bg-cyan-200 dark:hover:bg-cyan-500/20 text-cyan-900 dark:text-cyan-300 border-cyan-300 dark:border-cyan-500/20'
+                  }`}
                 >
                   Open Workspace <ArrowRight className="w-3 h-3" />
                 </button>

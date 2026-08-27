@@ -27,6 +27,7 @@ interface ProjectContextType {
   setSelectedFile: (f: ProjectFile | null) => void;
   fetchProjects: () => Promise<void>;
   selectProjectById: (id: string) => Promise<void>;
+  deleteProject: (id: string) => Promise<void>;
   scanActiveProject: () => Promise<Scan | null>;
   loadSampleProject: () => Promise<Project>;
   refreshFiles: () => Promise<void>;
@@ -59,6 +60,24 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setActiveProjectState(p);
     if (p && userId) {
       projectStorage.saveActiveProjectId(userId, p.id);
+      
+      // Instantly hydrate from local storage for 0ms delay
+      const storedFiles = projectStorage.loadFiles(p.id);
+      const storedVulns = projectStorage.loadVulns(p.id);
+      const storedScans = projectStorage.loadScans(p.id);
+
+      setActiveFiles(storedFiles);
+      setVulnerabilities(storedVulns);
+      setActiveScans(storedScans);
+
+      setSelectedFile(storedFiles.length > 0 ? storedFiles[0] : null);
+      setSelectedVuln(storedVulns.length > 0 ? storedVulns[0] : null);
+    } else if (!p) {
+      setActiveFiles([]);
+      setVulnerabilities([]);
+      setActiveScans([]);
+      setSelectedFile(null);
+      setSelectedVuln(null);
     }
   };
 
@@ -81,7 +100,6 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
       try {
         const res = await api.getProjects();
         if (res.projects && res.projects.length > 0) {
-          // Strict user check: only include projects owned by this user
           const userProjects = res.projects.filter((ap: Project) => ap.userId === userId);
           for (const ap of userProjects) {
             if (!mergedProjects.some(mp => mp.id === ap.id)) {
@@ -98,7 +116,9 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
       // Restore active project strictly for THIS user
       const savedActiveId = projectStorage.loadActiveProjectId(userId);
       const restored = mergedProjects.find(p => p.id === savedActiveId) || (mergedProjects.length > 0 ? mergedProjects[0] : null);
-      setActiveProjectState(restored);
+      if (restored) {
+        setActiveProject(restored);
+      }
     } catch (err) {
       console.error('[ProjectContext] Failed to fetch projects:', err);
     } finally {
@@ -119,6 +139,27 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
     } catch (err) {
       console.error('[ProjectContext] Error selecting project:', err);
+    }
+  };
+
+  const deleteProject = async (projectId: string): Promise<void> => {
+    if (!projectId || !userId) return;
+    try {
+      await projectStorage.deleteProject(userId, projectId);
+
+      try {
+        await api.deleteProject(projectId);
+      } catch (e) {}
+
+      const updatedProjects = projects.filter(p => p.id !== projectId);
+      setProjects(updatedProjects);
+
+      if (activeProject?.id === projectId) {
+        const nextActive = updatedProjects.length > 0 ? updatedProjects[0] : null;
+        setActiveProject(nextActive);
+      }
+    } catch (err) {
+      console.error('[ProjectContext] Failed to delete project:', err);
     }
   };
 
@@ -155,12 +196,16 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const storedVulns = projectStorage.loadVulns(activeProject.id);
     const storedScans = projectStorage.loadScans(activeProject.id);
 
-    if (storedFiles.length > 0) setActiveFiles(storedFiles);
-    if (storedVulns.length > 0) setVulnerabilities(storedVulns);
-    if (storedScans.length > 0) setActiveScans(storedScans);
-
-    if (storedFiles.length > 0 && !selectedFile) {
+    if (storedFiles.length > 0) {
+      setActiveFiles(storedFiles);
       setSelectedFile(storedFiles[0]);
+    }
+    if (storedVulns.length > 0) {
+      setVulnerabilities(storedVulns);
+      setSelectedVuln(storedVulns[0]);
+    }
+    if (storedScans.length > 0) {
+      setActiveScans(storedScans);
     }
 
     // 2. Try fetching updated data from API if online
@@ -177,6 +222,7 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
       if (files.length > 0) {
         setActiveFiles(files);
+        setSelectedFile(files[0]);
         projectStorage.saveFiles(activeProject.id, files);
       }
       if (scans.length > 0) {
@@ -185,98 +231,89 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
       if (vulns.length > 0) {
         setVulnerabilities(vulns);
+        setSelectedVuln(vulns[0]);
         projectStorage.saveVulns(activeProject.id, vulns);
-      }
-
-      if (!selectedFile && files.length > 0) {
-        const target =
-          files.find((f: ProjectFile) => f.path.includes('database.js')) ||
-          files.find((f: ProjectFile) => f.path.includes('auth.js')) ||
-          files[0];
-        setSelectedFile(target);
       }
     } catch (err) {
       console.warn('[ProjectContext] Network sync notice, using persistent local storage:', err);
     }
   };
 
-  // Reset and reload strictly when user changes (e.g. login with different account)
   useEffect(() => {
-    setProjects([]);
-    setActiveProjectState(null);
-    setActiveFiles([]);
-    setVulnerabilities([]);
-    setActiveScans([]);
-    setSelectedFile(null);
-    setSelectedVuln(null);
     fetchProjects();
   }, [userId]);
 
   useEffect(() => {
-    if (activeProject) {
-      refreshDataForActiveProject();
-    }
+    refreshDataForActiveProject();
   }, [activeProject?.id]);
 
   const inspectVulnerability = (v: Vulnerability) => {
     setSelectedVuln(v);
-    const matchingFile = activeFiles.find(f => f.path === v.file);
-    if (matchingFile) {
-      setSelectedFile(matchingFile);
+    if (v.file) {
+      const target = activeFiles.find((f) => f.path === v.file || f.path.endsWith(v.file));
+      if (target) {
+        setSelectedFile(target);
+      }
     }
   };
 
+  // Full Multi-Stage Deep Scan
   const scanActiveProject = async (): Promise<Scan | null> => {
     if (!activeProject) return null;
 
-    setScanProgress({ isScanning: true, stage: 'File Discovery & AST Traversal...', progressPercent: 15 });
-    
-    setTimeout(() => {
-      setScanProgress({ isScanning: true, stage: 'Secret Detection & Masking Filter...', progressPercent: 35 });
-    }, 400);
-
-    setTimeout(() => {
-      setScanProgress({ isScanning: true, stage: 'Routing to Antigravity AI Engine (Claude 3.7 / Pro)...', progressPercent: 65 });
-    }, 800);
-
-    setTimeout(() => {
-      setScanProgress({ isScanning: true, stage: 'Evaluating Security Rules & Score Calculation...', progressPercent: 90 });
-    }, 1300);
+    setScanProgress({ isScanning: true, stage: 'Building AST & Token Streams...', progressPercent: 15 });
 
     try {
-      let scanResult: Scan | null = null;
+      await new Promise(r => setTimeout(r, 600));
+      setScanProgress({ isScanning: true, stage: 'Running Antigravity Claude 3.7 Taint Analysis...', progressPercent: 45 });
+
+      let scanResult: Scan;
+
       try {
         const res = await api.scanProject(activeProject.id);
         scanResult = res.scan;
-        await refreshDataForActiveProject();
-        await fetchProjects();
-      } catch (backendErr) {
-        // Direct Hybrid & Gemini Cloud Scanner
-        console.log('[ProjectContext] Running cloud Google Gemini security scan...');
-        const { scan, vulnerabilities: directVulns } = await scanCodeWithGemini(
-          activeProject.id,
-          activeFiles
-        );
-        scanResult = scan;
-        setVulnerabilities(directVulns);
-        setActiveScans(prev => [scan, ...prev]);
-        setActiveProjectState(prev => prev ? { ...prev, securityScore: scan.securityScore } : null);
-
-        // Save scan and vulns to persistent storage
-        projectStorage.saveVulns(activeProject.id, directVulns);
-        projectStorage.saveScans(activeProject.id, [scan, ...activeScans]);
+      } catch (apiErr) {
+        console.log('[Scanner] Running browser-native scan engine...');
+        setScanProgress({ isScanning: true, stage: 'Executing Static Heuristics & Secret Redaction...', progressPercent: 75 });
+        const localScan = await scanCodeWithGemini(activeProject.id, activeFiles);
+        scanResult = localScan.scan;
       }
 
-      setScanProgress({ isScanning: true, stage: 'Security Scan Complete!', progressPercent: 100 });
+      setScanProgress({ isScanning: true, stage: 'Finalizing Trust Boundaries...', progressPercent: 95 });
+      await new Promise(r => setTimeout(r, 400));
 
-      setTimeout(() => {
-        setScanProgress({ isScanning: false, stage: '', progressPercent: 0 });
-      }, 800);
+      setActiveScans(prev => [scanResult, ...prev]);
+      if (scanResult.vulnerabilities) {
+        setVulnerabilities(scanResult.vulnerabilities);
+        projectStorage.saveVulns(activeProject.id, scanResult.vulnerabilities);
+      }
+      projectStorage.saveScans(activeProject.id, [scanResult]);
 
+      const newScore = scanResult.securityScore !== undefined ? scanResult.securityScore : activeProject.securityScore;
+
+      const updatedProjects = projects.map(p =>
+        p.id === activeProject.id
+          ? {
+              ...p,
+              securityScore: newScore,
+              lastScannedAt: new Date().toISOString()
+            }
+          : p
+      );
+      setProjects(updatedProjects);
+      projectStorage.saveProjects(userId, updatedProjects);
+
+      setActiveProjectState(prev => prev ? {
+        ...prev,
+        securityScore: newScore,
+        lastScannedAt: new Date().toISOString()
+      } : null);
+
+      setScanProgress({ isScanning: false, stage: 'Complete', progressPercent: 100 });
       return scanResult;
     } catch (err: any) {
-      console.error('[ProjectContext] Scan error:', err);
-      setScanProgress({ isScanning: false, stage: '', progressPercent: 0 });
+      console.error('[Scanner] Scan execution error:', err);
+      setScanProgress({ isScanning: false, stage: 'Failed', progressPercent: 0 });
       return null;
     }
   };
@@ -337,6 +374,7 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
         setSelectedFile,
         fetchProjects,
         selectProjectById,
+        deleteProject,
         scanActiveProject,
         loadSampleProject,
         refreshFiles,

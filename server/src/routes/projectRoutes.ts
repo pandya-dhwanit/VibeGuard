@@ -62,6 +62,12 @@ router.get('/:id', (req, res) => {
   res.json({ success: true, project });
 });
 
+// Delete project by ID
+router.delete('/:id', (req, res) => {
+  const deleted = projectService.deleteProject(req.params.id);
+  res.json({ success: true, deleted });
+});
+
 // Get project files
 router.get('/:id/files', (req, res) => {
   const files = projectService.getFiles(req.params.id);

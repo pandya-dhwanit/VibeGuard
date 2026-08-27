@@ -58,6 +58,7 @@ export const api = {
       { headers: userId ? { 'x-user-id': userId } : {} }
     ),
   getProject: (id: string) => fetchJson<{ success: boolean; project: Project }>(`/projects/${id}`),
+  deleteProject: (id: string) => fetchJson<{ success: boolean; deleted: boolean }>(`/projects/${id}`, { method: 'DELETE' }),
   createProject: (name: string, description: string, language: string) =>
     fetchJson<{ success: boolean; project: Project }>('/projects', {
       method: 'POST',
