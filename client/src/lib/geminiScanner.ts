@@ -130,6 +130,225 @@ function runClientStaticRules(
           status: 'OPEN'
         });
       }
+
+      // 7. Hardcoded Default Admin Credentials in Seed Scripts (Rule SEC-DB-25 - Category 5)
+      const isSeedFile = /(seed|init|fixture|migration|setup|bootstrap)/i.test(file.path);
+      const hasAdminDefaultPattern =
+        /((admin@app\.com|admin@company\.com|admin@example\.com|root@localhost|admin@admin\.com).*['"](admin123|password123|admin|password|123456|root|secret)['"])/i.test(line) ||
+        /(User\.create|User\.insert|users\.create|account\.create|INSERT\s+INTO\s+users).*(admin@|'admin'|role:\s*['"]admin['"]).*(admin123|password123|admin|password|123456|root|secret)/i.test(line) ||
+        (isSeedFile && /(passwordHash|password|adminPassword|initialPassword)\s*[:=]\s*['"](admin123|password123|admin|password|123456|root|secret)['"]/i.test(line)) ||
+        (isSeedFile && /User\.create\s*\(\s*\{.*role:\s*['"]admin['"].*password/i.test(line) && !line.includes('process.env') && !line.includes('randomBytes'));
+
+      if (hasAdminDefaultPattern) {
+        findings.push({
+          file: file.path,
+          line: lineNum,
+          severity: 'CRITICAL',
+          type: 'DEFAULT_ADMIN_CREDENTIALS',
+          title: 'Hardcoded Default Admin Credentials in Seed Script',
+          description: 'Static default administrator account credentials (e.g. admin@app.com / admin123 or password123) detected in database seed/initialization script.',
+          why: 'When initializing databases with seed scripts, default credentials left active in deployed databases grant attackers instant full control.',
+          risk: 'Full administrative panel compromise, database takeover, and unauthorized data extraction.',
+          recommendation: 'Force dynamic password generation via environment variables (`process.env.INITIAL_ADMIN_PASSWORD`) or `crypto.randomBytes(16)` and enforce mandatory password change on first login.',
+          codeSnippet: trimmed,
+          detectedBy: 'VibeGuard Category 5 Static Analyzer',
+          status: 'OPEN'
+        });
+      }
+
+      // 8. Missing Rate Limiting on Auth Endpoints (Rule SEC-AUTH-06)
+      const isAuthRoute = /(app|router)\.(post|all)\s*\(\s*['"](\/api\/)?(login|auth|signin|register|signup|forgot-password|reset-password|verify-otp|token)['"]/i.test(line);
+      const hasRateLimiter = /(limiter|rateLimit|authLimiter|loginLimiter|throttle)/i.test(line) || file.content.includes('express-rate-limit') || file.content.includes('rateLimit(');
+      if (isAuthRoute && !hasRateLimiter) {
+        findings.push({
+          file: file.path,
+          line: lineNum,
+          severity: 'HIGH',
+          type: 'MISSING_RATE_LIMITING',
+          title: 'Missing Rate Limiting on Auth Endpoint (CWE-307)',
+          description: 'Public authentication route defined without request rate limiting or brute-force throttling middleware.',
+          why: 'Without rate limiting, automated bots can execute high-velocity credential stuffing, dictionary password guessing, and rapid OTP brute-forcing.',
+          risk: 'Mass user account takeover and authentication service degradation.',
+          recommendation: 'Attach `express-rate-limit` middleware (e.g. `const authLimiter = rateLimit({ windowMs: 15*60*1000, max: 5 })`) to this endpoint.',
+          codeSnippet: trimmed,
+          detectedBy: 'VibeGuard Static Analyzer (Rule SEC-AUTH-06)',
+          status: 'OPEN'
+        });
+      }
+
+      // 9. Session Fixation on Authentication (Rule SEC-AUTH-07)
+      const isSettingSessionAuth = /req\.session\.(user|userId|account|role|authenticated|isLoggedIn)\s*=/i.test(line);
+      const hasSessionRegenerate = file.content.includes('req.session.regenerate') || file.content.includes('session.regenerate');
+      if (isSettingSessionAuth && !hasSessionRegenerate) {
+        findings.push({
+          file: file.path,
+          line: lineNum,
+          severity: 'MEDIUM',
+          type: 'SESSION_FIXATION',
+          category: 'SECURITY',
+          title: 'Session Fixation on Login (CWE-384)',
+          description: 'Session authentication state updated without regenerating the active session ID.',
+          why: 'Failing to rotate the session identifier upon successful login allows attackers to hijack victim accounts if a session ID was pre-set.',
+          risk: 'Silent account takeover via pre-established session identifiers.',
+          recommendation: 'Call `req.session.regenerate((err) => { req.session.userId = user.id; req.session.save(...); })` upon successful login.',
+          codeSnippet: trimmed,
+          detectedBy: 'VibeGuard Static Analyzer (Rule SEC-AUTH-07)',
+          status: 'OPEN'
+        });
+      }
+
+      // 10. Runtime Crash Risk: Deep Property Access (TypeError)
+      if (
+        /req\.body\.[a-zA-Z0-9_]+\.[a-zA-Z0-9_]+/i.test(line) &&
+        !line.includes('?.') &&
+        !line.includes('if (') &&
+        !line.includes('&&')
+      ) {
+        findings.push({
+          file: file.path,
+          line: lineNum,
+          severity: 'HIGH',
+          type: 'NULL_POINTER_EXCEPTION',
+          category: 'RUNTIME_CRASH',
+          title: 'Runtime Crash Risk: Unsafe Deep Property Access (TypeError)',
+          description: 'Deep nested property access on request object without null-checking or optional chaining (`?.`).',
+          why: 'Throws unhandled `TypeError: Cannot read properties of undefined` if client omits nested object keys, causing server 500 error.',
+          risk: 'Internal server error crash upon receiving partial or malformed JSON payloads.',
+          recommendation: 'Use optional chaining (`req.body?.user?.profile`) or schema validation (Zod).',
+          codeSnippet: trimmed,
+          detectedBy: 'VibeGuard Runtime Bug Analyzer',
+          status: 'OPEN'
+        });
+      }
+
+      // 11. Critical Logic Bug: Accidental Assignment in If Condition
+      if (
+        /if\s*\(\s*[a-zA-Z0-9_$.]+\s*=\s*['"][^'"]*['"]\s*\)/.test(line) ||
+        /if\s*\(\s*[a-zA-Z0-9_$.]+\s*=\s*(true|false|[0-9]+)\s*\)/.test(line)
+      ) {
+        findings.push({
+          file: file.path,
+          line: lineNum,
+          severity: 'CRITICAL',
+          type: 'ACCIDENTAL_ASSIGNMENT',
+          category: 'LOGIC_BUG',
+          title: 'Critical Logic Bug: Accidental Assignment in Condition (`=`)',
+          description: 'Assignment operator (`=`) used instead of equality comparison (`===`) in `if` condition.',
+          why: 'Mutates variable and always evaluates to truthy, forcing branch execution unconditionally.',
+          risk: 'Critical business logic flaw or authorization bypass.',
+          recommendation: 'Change `=` to `===` (e.g. `if (role === "admin")`).',
+          codeSnippet: trimmed,
+          detectedBy: 'VibeGuard Semantic Bug Analyzer',
+          status: 'OPEN'
+        });
+      }
+
+      // 12. Logic Bug: Off-by-One Loop Boundary (<= .length)
+      if (/for\s*\([^;]+;\s*[a-zA-Z0-9_]+\s*<=\s*[a-zA-Z0-9_.]+\.length\s*;/i.test(line)) {
+        findings.push({
+          file: file.path,
+          line: lineNum,
+          severity: 'MEDIUM',
+          type: 'OFF_BY_ONE_ERROR',
+          category: 'LOGIC_BUG',
+          title: 'Logic Flaw: Off-by-One Array Boundary Condition (`<= .length`)',
+          description: 'Loop condition uses `<=` instead of `<` against `.length`.',
+          why: 'In zero-indexed arrays, indexing at `array.length` returns `undefined` on the final iteration.',
+          risk: 'Accessing properties on `array[length]` triggers a `TypeError`.',
+          recommendation: 'Change `<=` to `<` (e.g. `i < array.length`).',
+          codeSnippet: trimmed,
+          detectedBy: 'VibeGuard Semantic Bug Analyzer',
+          status: 'OPEN'
+        });
+      }
+
+      // 13. Performance Bottleneck: Blocking Synchronous I/O
+      if (
+        /fs\.(readFileSync|writeFileSync|appendFileSync|existsSync)\(/i.test(line) &&
+        (file.path.includes('route') || file.path.includes('controller') || file.path.includes('service'))
+      ) {
+        findings.push({
+          file: file.path,
+          line: lineNum,
+          severity: 'MEDIUM',
+          type: 'BLOCKING_SYNC_IO',
+          category: 'PERFORMANCE',
+          title: 'Performance Bottleneck: Blocking Synchronous File I/O (`fs.sync`)',
+          description: 'Use of blocking synchronous filesystem methods in server request handling logic.',
+          why: 'Synchronous I/O freezes the Node.js event loop, preventing all concurrent user requests from processing.',
+          risk: 'Severe server latency spikes and denial of service under modest traffic.',
+          recommendation: 'Migrate to asynchronous promises (e.g. `await fs.promises.readFile(...)`).',
+          codeSnippet: trimmed,
+          detectedBy: 'VibeGuard Performance Analyzer',
+          status: 'OPEN'
+        });
+      }
+
+      // 14. Code Quality Smell: Empty Catch Block (Swallowed Error)
+      if (
+        /catch\s*\([^)]*\)\s*\{\s*\}/.test(line) || (trimmed.startsWith('catch') && trimmed.endsWith('{}'))
+      ) {
+        findings.push({
+          file: file.path,
+          line: lineNum,
+          severity: 'LOW',
+          type: 'EMPTY_CATCH_BLOCK',
+          category: 'CODE_QUALITY',
+          title: 'Code Smell: Empty Catch Block (Swallowed Error)',
+          description: 'Empty `catch` block that silently discards caught exceptions without logging or remediation.',
+          why: 'Silent catch blocks conceal failures, causing downstream code to execute in an invalid state.',
+          risk: 'Silent failures making debugging and root-cause tracing extremely difficult.',
+          recommendation: 'Log the error with `console.error(err)` or handle gracefully.',
+          codeSnippet: trimmed,
+          detectedBy: 'VibeGuard Code Quality Analyzer',
+          status: 'OPEN'
+        });
+      }
+    });
+  }
+
+  // 8. Missing .env in .gitignore Audit (Rule SEC-DEVOPS-24 - Category 5)
+  const gitignoreFile = files.find(f => f.path.endsWith('.gitignore') || f.path === '.gitignore');
+  const envFiles = files.filter(f => (f.path.includes('.env') || f.path.endsWith('.env')) && !f.path.includes('.example'));
+
+  if (gitignoreFile) {
+    const gitignoreContent = gitignoreFile.content;
+    const missingItems: string[] = [];
+    if (!gitignoreContent.includes('.env')) missingItems.push('.env');
+    if (!gitignoreContent.includes('.env.local')) missingItems.push('.env.local');
+    if (!gitignoreContent.includes('*.pem') && !gitignoreContent.includes('.pem')) missingItems.push('*.pem');
+
+    if (missingItems.length > 0) {
+      findings.push({
+        file: gitignoreFile.path,
+        line: 1,
+        severity: 'CRITICAL',
+        type: 'MISSING_GITIGNORE_ENV',
+        title: 'Missing Sensitive File Exclusions in .gitignore',
+        description: `The .gitignore file is missing critical secret exclusions: ${missingItems.join(', ')}.`,
+        why: 'Without explicit .gitignore rules, local .env files containing production passwords, API keys, and private RSA keys (.pem) will be staged and pushed to GitHub.',
+        risk: 'Direct credential exfiltration to public/private Git repositories.',
+        recommendation: 'Add `.env`, `.env.local`, `.env.*.local`, and `*.pem` to `.gitignore` before running `git add .` or committing.',
+        codeSnippet: gitignoreContent.slice(0, 150) || 'Missing entries: .env, .env.local, *.pem',
+        detectedBy: 'VibeGuard Category 5 Static Analyzer',
+        status: 'OPEN'
+      });
+    }
+  } else if (envFiles.length > 0) {
+    // No .gitignore found and .env is tracked in the repository
+    findings.push({
+      file: envFiles[0].path,
+      line: 1,
+      severity: 'CRITICAL',
+      type: 'MISSING_GITIGNORE_ENV',
+      title: 'Missing .gitignore for Tracked Environment Files',
+      description: 'Repository contains environment credentials files but is missing a root .gitignore file.',
+      why: 'Students and AI models frequently run `git init && git add . && git commit` without a .gitignore file, committing live secrets to version control.',
+      risk: 'Immediate exposure of database passwords and cloud API keys on GitHub repository commits.',
+      recommendation: 'Create a root `.gitignore` containing `.env`, `.env.local`, and `*.pem` and run `git rm --cached .env` immediately.',
+      codeSnippet: envFiles[0].content.slice(0, 100),
+      detectedBy: 'VibeGuard Category 5 Static Analyzer',
+      status: 'OPEN'
     });
   }
 
@@ -185,7 +404,8 @@ function detectClientSecrets(
 // 3. Combined Hybrid AI & Static Scanner
 export async function scanCodeWithGemini(
   projectId: string,
-  files: ProjectFile[]
+  files: ProjectFile[],
+  selectedModelId: string = 'antigravity-gemini-3-7-flash'
 ): Promise<{ scan: Scan; vulnerabilities: Vulnerability[] }> {
   const startTime = Date.now();
   const scannableFiles = files.filter(f => f.content && f.content.trim().length > 0);
@@ -241,7 +461,7 @@ Return STRICT JSON: { "findings": [{ "file": string, "line": number, "severity":
               risk: f.risk || 'System vulnerability.',
               recommendation: f.recommendation || 'Apply secure coding best practices.',
               codeSnippet: f.codeSnippet || '',
-              detectedBy: 'Google AI Studio (Gemini 1.5 Flash)',
+              detectedBy: `${selectedModelId}`,
               status: 'OPEN'
             });
           });
@@ -293,8 +513,8 @@ Return STRICT JSON: { "findings": [{ "file": string, "line": number, "severity":
     mediumCount,
     lowCount,
     securityScore: calculatedScore,
-    providerUsed: GEMINI_API_KEY ? 'Google AI Studio (Gemini 1.5 Flash)' : 'VibeGuard Hybrid Security Engine',
-    modelUsed: GEMINI_API_KEY ? 'gemini-1.5-flash' : 'static-rules-v1',
+    providerUsed: selectedModelId,
+    modelUsed: selectedModelId,
     vulnerabilities: deduplicated
   };
 

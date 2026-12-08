@@ -30,7 +30,7 @@ export class SecurityScanner {
     });
   }
 
-  public async scanProject(projectId: string): Promise<Scan> {
+  public async scanProject(projectId: string, preferredProviderId?: string): Promise<Scan> {
     const project = memoryStore.projects.get(projectId);
     if (!project) {
       throw new Error(`Project ${projectId} not found`);
@@ -77,7 +77,7 @@ export class SecurityScanner {
         content: f.content,
         language: f.language
       }))
-    });
+    }, preferredProviderId);
 
     // 4. Merge & Deduplicate Findings
     const allRawFindings = [

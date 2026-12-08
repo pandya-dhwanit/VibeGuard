@@ -7,6 +7,7 @@ interface ScoreGaugeProps {
   strokeWidth?: number;
   label?: string;
   showLabel?: boolean;
+  onClick?: () => void;
 }
 
 export const ScoreGauge: React.FC<ScoreGaugeProps> = ({
@@ -14,7 +15,8 @@ export const ScoreGauge: React.FC<ScoreGaugeProps> = ({
   size = 120,
   strokeWidth = 10,
   label = 'Security Score',
-  showLabel = true
+  showLabel = true,
+  onClick
 }) => {
   const { theme } = useTheme();
   const radius = (size - strokeWidth) / 2;
@@ -55,7 +57,13 @@ export const ScoreGauge: React.FC<ScoreGaugeProps> = ({
   const trackStroke = theme === 'light' ? '#e2e8f0' : '#1a2333';
 
   return (
-    <div className="flex flex-col items-center justify-center">
+    <div
+      onClick={onClick}
+      className={`flex flex-col items-center justify-center ${
+        onClick ? 'cursor-pointer group hover:scale-[1.03] transition-all' : ''
+      }`}
+      title={onClick ? 'Click to inspect Waterfall Deductions & Roadmap Simulator' : undefined}
+    >
       <div className="relative transform-3d card-3d" style={{ width: size, height: size }}>
         <svg className="w-full h-full transform -rotate-90" viewBox={`0 0 ${size} ${size}`}>
           {/* Background Track */}

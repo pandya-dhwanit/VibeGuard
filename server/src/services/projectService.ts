@@ -110,7 +110,7 @@ export class ProjectService {
 
   public updateFileContent(projectId: string, filePath: string, newContent: string): ProjectFile {
     const files = memoryStore.files.get(projectId) || [];
-    const file = files.find(f => f.path === filePath);
+    const file = files.find(f => f.path === filePath || f.path.endsWith(filePath) || filePath.endsWith(f.path));
     if (!file) {
       throw new Error(`File ${filePath} not found in project ${projectId}`);
     }
@@ -149,15 +149,42 @@ export class ProjectService {
       // Path traversal security check
       if (normalizedPath.includes('..')) continue;
 
-      // Ignore unnecessary and binary folders
+      // Ignore unnecessary, heavy dependency, build, and binary folders (optimizes large 1GB project imports)
       if (
         normalizedPath.includes('node_modules/') ||
         normalizedPath.includes('.git/') ||
         normalizedPath.includes('dist/') ||
         normalizedPath.includes('build/') ||
         normalizedPath.includes('.cache/') ||
+        normalizedPath.includes('.next/') ||
+        normalizedPath.includes('.nuxt/') ||
+        normalizedPath.includes('.venv/') ||
+        normalizedPath.includes('venv/') ||
+        normalizedPath.includes('vendor/') ||
+        normalizedPath.includes('target/') ||
+        normalizedPath.includes('.turbo/') ||
+        normalizedPath.includes('__pycache__/') ||
+        normalizedPath.includes('coverage/') ||
+        normalizedPath.includes('.gradle/') ||
+        normalizedPath.includes('Pods/') ||
+        normalizedPath.includes('Carthage/') ||
+        normalizedPath.includes('bin/') ||
+        normalizedPath.includes('obj/') ||
+        normalizedPath.includes('.idea/') ||
+        normalizedPath.includes('.vscode/') ||
+        normalizedPath.includes('.terraform/') ||
         normalizedPath.includes('__MACOSX')
       ) {
+        continue;
+      }
+
+      // Ignore binary assets (images, audio, video, archives, compiled binaries)
+      if (/\.(png|jpe?g|gif|webp|ico|svg|mp4|webm|mp3|wav|pdf|exe|dll|so|dylib|wasm|woff2?|ttf|eot|zip|tar|gz|bz2|7z|rar|iso|bin)$/i.test(normalizedPath)) {
+        continue;
+      }
+
+      // Skip overly massive generated files (> 2MB) to prevent browser/server memory crashes
+      if (entry.header.size > 2 * 1024 * 1024) {
         continue;
       }
 
@@ -191,15 +218,17 @@ export class ProjectService {
 
   public importFolderFiles(
     projectId: string,
-    rawFiles: { path: string; content: string }[]
+    rawFiles: { path: string; content: string }[],
+    append: boolean = false
   ): { fileCount: number; files: ProjectFile[] } {
     const project = memoryStore.projects.get(projectId);
     if (!project) {
       throw new Error(`Project ${projectId} not found`);
     }
 
-    const parsedFiles: ProjectFile[] = [];
-    let totalLines = 0;
+    const existingFiles = append ? (memoryStore.files.get(projectId) || []) : [];
+    const parsedFiles: ProjectFile[] = [...existingFiles];
+    let totalLines = append ? (project.totalLines || 0) : 0;
 
     for (const raw of rawFiles) {
       let normalizedPath = raw.path.replace(/\\/g, '/');
@@ -207,17 +236,26 @@ export class ProjectService {
         normalizedPath.includes('node_modules/') ||
         normalizedPath.includes('.git/') ||
         normalizedPath.includes('dist/') ||
-        normalizedPath.includes('build/')
+        normalizedPath.includes('build/') ||
+        normalizedPath.includes('.next/') ||
+        normalizedPath.includes('coverage/') ||
+        normalizedPath.includes('vendor/') ||
+        normalizedPath.includes('.cache/') ||
+        normalizedPath.includes('__pycache__/') ||
+        normalizedPath.includes('.venv/') ||
+        normalizedPath.includes('.turbo/') ||
+        normalizedPath.includes('.idea/') ||
+        normalizedPath.includes('.vscode/')
       ) {
         continue;
       }
 
       const lines = raw.content.split('\n').length;
-      totalLines += lines;
       const isSensitive = normalizedPath.includes('.env') || normalizedPath.includes('credentials');
 
-      parsedFiles.push({
-        id: uuidv4(),
+      const existingIdx = parsedFiles.findIndex(f => f.path === normalizedPath);
+      const fileObj: ProjectFile = {
+        id: existingIdx >= 0 ? parsedFiles[existingIdx].id : uuidv4(),
         projectId,
         path: normalizedPath,
         name: path.basename(normalizedPath),
@@ -226,7 +264,14 @@ export class ProjectService {
         isSensitive,
         language: this.detectLanguage(normalizedPath),
         updated_at: new Date().toISOString()
-      });
+      };
+
+      if (existingIdx >= 0) {
+        parsedFiles[existingIdx] = fileObj;
+      } else {
+        totalLines += lines;
+        parsedFiles.push(fileObj);
+      }
     }
 
     memoryStore.files.set(projectId, parsedFiles);

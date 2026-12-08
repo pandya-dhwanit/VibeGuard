@@ -1,6 +1,15 @@
 export type Severity = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW';
 
+export type ErrorCategory =
+  | 'SECURITY'
+  | 'SYNTAX_COMPILE'
+  | 'RUNTIME_CRASH'
+  | 'LOGIC_BUG'
+  | 'PERFORMANCE'
+  | 'CODE_QUALITY';
+
 export type VulnerabilityType =
+  // Security Vulnerabilities
   | 'SQL_INJECTION'
   | 'COMMAND_INJECTION'
   | 'HARDCODED_CREDENTIALS'
@@ -13,6 +22,23 @@ export type VulnerabilityType =
   | 'WEAK_PASSWORD_POLICY'
   | 'INSECURE_CONFIG'
   | 'UNSAFE_EVAL'
+  | 'MISSING_GITIGNORE_ENV'
+  | 'DEFAULT_ADMIN_CREDENTIALS'
+  | 'MISSING_RATE_LIMITING'
+  | 'SESSION_FIXATION'
+  // All-Type Non-Security Errors
+  | 'SYNTAX_ERROR'
+  | 'UNCLOSED_TAG'
+  | 'NULL_POINTER_EXCEPTION'
+  | 'UNHANDLED_PROMISE_REJECTION'
+  | 'INFINITE_LOOP_RISK'
+  | 'ACCIDENTAL_ASSIGNMENT'
+  | 'OFF_BY_ONE_ERROR'
+  | 'MISSING_RETURN_AFTER_RES'
+  | 'BLOCKING_SYNC_IO'
+  | 'N_PLUS_ONE_QUERY'
+  | 'UNREACHABLE_CODE'
+  | 'EMPTY_CATCH_BLOCK'
   | 'CODE_QUALITY';
 
 export type ProviderHealthStatus = 'AVAILABLE' | 'COOLDOWN' | 'QUOTA_REACHED' | 'DISABLED';
@@ -72,6 +98,7 @@ export interface Vulnerability {
   line: number;
   severity: Severity;
   type: VulnerabilityType;
+  category?: ErrorCategory;
   title: string;
   description: string;
   why: string;
@@ -228,4 +255,23 @@ export interface SecurityReport {
     appliedAt: string;
   }[];
   approvalsHistory: ApprovalRequest[];
+}
+
+export interface DatabaseModelInfo {
+  name: string;
+  fields: string[];
+}
+
+export interface ProjectContextInfo {
+  framework: string;
+  language: string;
+  moduleSystem: 'ESM' | 'CommonJS';
+  orm?: string;
+  database?: string;
+  validation?: string;
+  authCrypto?: string;
+  securityMiddleware?: string[];
+  allDependencies: string[];
+  databaseModels: DatabaseModelInfo[];
+  summaryString: string;
 }

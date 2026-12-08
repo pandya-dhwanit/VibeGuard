@@ -53,6 +53,8 @@ export const SecurityStandardsPage: React.FC = () => {
 
   const categories = [
     { id: 'ALL', label: 'All Security Rules' },
+    { id: 'AUTH_SESSION', label: '🔐 Auth & Session Security' },
+    { id: 'DEVOPS_GIT', label: '🧹 Git & DevOps Defaults' },
     { id: 'OWASP', label: 'OWASP Top 10' },
     { id: 'SECRETS', label: 'Cloud Secrets & Keys' },
     { id: 'AI_PROMPT', label: 'AI & Prompt Security' },
@@ -135,7 +137,7 @@ export const SecurityStandardsPage: React.FC = () => {
             type="text"
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
-            placeholder="Search security rules, CWE codes, keywords (SQL, AWS, Docker)..."
+            placeholder="Search security rules, CWE codes, keywords (SQL, AWS, Docker, Git, Seed)..."
             className="w-full pl-9 pr-4 py-2 text-xs rounded-xl bg-slate-50 dark:bg-[#090d18] border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-cyan-500 font-mono shadow-inner"
           />
         </div>
@@ -146,13 +148,13 @@ export const SecurityStandardsPage: React.FC = () => {
             <button
               key={cat.id}
               onClick={() => setSelectedCategory(cat.id)}
-              className={`px-3 py-1.5 rounded-xl font-bold transition-all ${
+              className={`px-3 py-1.5 rounded-xl font-bold transition-all flex items-center gap-1.5 ${
                 selectedCategory === cat.id
                   ? 'bg-cyan-600 text-white dark:bg-cyan-500/20 dark:text-cyan-300 border border-cyan-500/40 shadow-sm'
                   : 'bg-slate-100 dark:bg-[#0d1322] text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white border border-slate-200 dark:border-slate-800'
               }`}
             >
-              {cat.label}
+              <span>{cat.label}</span>
             </button>
           ))}
         </div>

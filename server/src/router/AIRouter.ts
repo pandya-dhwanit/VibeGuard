@@ -1,4 +1,4 @@
-import { BaseProvider, CodeAnalysisInput, FixGenerationInput } from './providers/BaseProvider.js';
+import { BaseProvider, CodeAnalysisInput, FixGenerationInput, ChatInput, ChatResult } from './providers/BaseProvider.js';
 import { GeminiProvider } from './providers/GeminiProvider.js';
 import { ProviderB } from './providers/ProviderB.js';
 import { MockProvider } from './providers/MockProvider.js';
@@ -11,33 +11,92 @@ export class AIRouter {
   private providers: Map<string, BaseProvider> = new Map();
   private mockProvider = new MockProvider();
 
+  private activeProviderId: string = 'antigravity-gemini-3-8-flash';
+
   constructor() {
     this.initializeProviders();
+  }
+
+  public setActiveProvider(id: string) {
+    this.activeProviderId = id;
+    const p = memoryStore.aiProviders.get(id);
+    if (p) {
+      // Re-order priorities so active provider is #1
+      for (const [pid, prov] of memoryStore.aiProviders.entries()) {
+        if (pid === id) {
+          prov.priority = 1;
+        } else if (prov.priority <= 1) {
+          prov.priority = 2;
+        }
+      }
+    }
+  }
+
+  public getActiveProviderId(): string {
+    return this.activeProviderId;
   }
 
   public initializeProviders() {
     this.providers.clear();
 
-    // 1. Register Antigravity Multi-Tier Hierarchy
+    // 1. Register All Antigravity Multi-Tier Models
+    this.providers.set(
+      'antigravity-local-core',
+      new AntigravityProvider('antigravity-local-core', 'Antigravity Local Core (Offline / 0 API)', 'local-core')
+    );
+    this.providers.set(
+      'antigravity-gemini-3-8-flash',
+      new AntigravityProvider('antigravity-gemini-3-8-flash', 'Gemini 3.8 Flash', 'gemini-3-8-flash')
+    );
+    this.providers.set(
+      'antigravity-gemini-3-8-pro',
+      new AntigravityProvider('antigravity-gemini-3-8-pro', 'Gemini 3.8 Pro', 'gemini-3-8-pro')
+    );
+    this.providers.set(
+      'antigravity-gemini-3-7-flash',
+      new AntigravityProvider('antigravity-gemini-3-7-flash', 'Gemini 3.7 Flash', 'gemini-3-7-flash')
+    );
+    this.providers.set(
+      'antigravity-gemini-3-6-flash',
+      new AntigravityProvider('antigravity-gemini-3-6-flash', 'Gemini 3.6 Flash', 'gemini-3-6-flash')
+    );
+    this.providers.set(
+      'antigravity-gemini-3-1-pro',
+      new AntigravityProvider('antigravity-gemini-3-1-pro', 'Gemini 3.1 Pro', 'gemini-3-1-pro')
+    );
+    this.providers.set(
+      'antigravity-claude-sonnet-4-6',
+      new AntigravityProvider('antigravity-claude-sonnet-4-6', 'Claude Sonnet 4.6 (Thinking)', 'claude-sonnet-4-6')
+    );
+    this.providers.set(
+      'antigravity-claude-opus-4-6',
+      new AntigravityProvider('antigravity-claude-opus-4-6', 'Claude Opus 4.6 (Thinking)', 'claude-opus-4-6')
+    );
+    this.providers.set(
+      'antigravity-gpt-oss-120b',
+      new AntigravityProvider('antigravity-gpt-oss-120b', 'GPT-OSS 120B (Medium)', 'gpt-oss-120b')
+    );
+
+    // Legacy Aliases for Seamless Backward Compatibility
     this.providers.set(
       'antigravity-claude-3-7-sonnet',
-      new AntigravityProvider('antigravity-claude-3-7-sonnet', 'Antigravity Claude 3.7 (Thinking)', 'claude-3-7-sonnet')
+      new AntigravityProvider('antigravity-claude-sonnet-4-6', 'Claude Sonnet 4.6 (Thinking)', 'claude-sonnet-4-6')
     );
     this.providers.set(
       'antigravity-claude-3-6-sonnet',
-      new AntigravityProvider('antigravity-claude-3-6-sonnet', 'Antigravity Claude 3.6 (IaC & AST)', 'claude-3-6-sonnet')
+      new AntigravityProvider('antigravity-gemini-3-6-flash', 'Gemini 3.6 Flash', 'gemini-3-6-flash')
     );
     this.providers.set(
       'antigravity-claude-3-5-sonnet',
-      new AntigravityProvider('antigravity-claude-3-5-sonnet', 'Antigravity Claude 3.5 (Security Logic)', 'claude-3-5-sonnet')
+      new AntigravityProvider('antigravity-gemini-3-7-flash', 'Gemini 3.7 Flash', 'gemini-3-7-flash')
     );
     this.providers.set(
       'antigravity-pro',
-      new AntigravityProvider('antigravity-pro', 'Antigravity AI Pro', 'pro')
+      new AntigravityProvider('antigravity-gemini-3-1-pro', 'Gemini 3.1 Pro', 'gemini-3-1-pro')
     );
     this.providers.set(
       'antigravity-flash',
-      new AntigravityProvider('antigravity-flash', 'Antigravity AI Flash', 'flash')
+      new AntigravityProvider('antigravity-gemini-3-7-flash', 'Gemini 3.7 Flash', 'gemini-3-7-flash')
     );
     this.providers.set(
       'antigravity-flash-lite',
@@ -73,9 +132,18 @@ export class AIRouter {
     }
   }
 
-  // Get active provider based on priority & health status
-  public getAvailableProvider(): { provider: BaseProvider; config: AIProviderConfig } {
+  // Get active provider based on priority, health status & user preference
+  public getAvailableProvider(preferredId?: string): { provider: BaseProvider; config: AIProviderConfig } {
     this.checkAndClearCooldowns();
+
+    const targetId = preferredId || this.activeProviderId;
+    if (targetId) {
+      const pConfig = memoryStore.aiProviders.get(targetId);
+      const liveProvider = this.providers.get(targetId);
+      if (pConfig && pConfig.status === 'AVAILABLE' && liveProvider) {
+        return { provider: liveProvider, config: pConfig };
+      }
+    }
 
     const providerConfigs = Array.from(memoryStore.aiProviders.values())
       .filter(p => p.status === 'AVAILABLE')
@@ -88,20 +156,22 @@ export class AIRouter {
       }
     }
 
-    // Default to core AI Engine (Mock/Heuristic Provider) if no live keys are configured or all live keys are in cooldown
-    const fallbackConfig = memoryStore.aiProviders.get('gemini-1') || {
-      id: 'gemini-1',
-      name: 'Gemini-1 (Primary)',
-      displayName: 'Gemini 1.5 Pro (VibeGuard Core)',
-      model: 'gemini-1.5-pro',
+    // Default fallback to Gemini 3.8 Flash / Primary AI Engine
+    const fallbackConfig = memoryStore.aiProviders.get('antigravity-gemini-3-8-flash') ||
+      memoryStore.aiProviders.get('gemini-1') || {
+      id: 'antigravity-gemini-3-8-flash',
+      name: 'Gemini 3.8 Flash',
+      displayName: 'Gemini 3.8 Flash (High, Fast)',
+      model: 'antigravity-gemini-3-8-flash',
       status: 'AVAILABLE',
       priority: 1,
       requestCount: 0,
       errorCount: 0,
-      hasApiKey: false,
+      hasApiKey: true,
     };
 
-    return { provider: this.mockProvider, config: fallbackConfig };
+    const fallbackLive = this.providers.get('antigravity-gemini-3-8-flash') || this.mockProvider;
+    return { provider: fallbackLive, config: fallbackConfig };
   }
 
   private checkAndClearCooldowns() {
@@ -143,7 +213,7 @@ export class AIRouter {
   }
 
   // Execute Code Analysis with Automatic Failover
-  public async routeCodeAnalysis(input: CodeAnalysisInput) {
+  public async routeCodeAnalysis(input: CodeAnalysisInput, preferredProviderId?: string) {
     const sanitizedInput = {
       ...input,
       files: this.sanitizeFiles(input.files)
@@ -153,7 +223,7 @@ export class AIRouter {
     let attempt = 0;
 
     while (attempt < maxAttempts) {
-      const { provider, config: pConfig } = this.getAvailableProvider();
+      const { provider, config: pConfig } = this.getAvailableProvider(preferredProviderId);
       const startTime = Date.now();
 
       try {
@@ -188,7 +258,7 @@ export class AIRouter {
           return {
             ...fallbackResult,
             providerUsed: 'Gemini AI Engine (Failover Safe)',
-            modelUsed: 'gemini-1.5-pro',
+            modelUsed: 'antigravity-gemini-3-7-flash',
             durationMs: Date.now() - startTime
           };
         }
@@ -199,8 +269,8 @@ export class AIRouter {
   }
 
   // Execute Prompt Scan
-  public async routePromptScan(prompt: string): Promise<PreCodeScanResult> {
-    const { provider, config: pConfig } = this.getAvailableProvider();
+  public async routePromptScan(prompt: string, preferredProviderId?: string): Promise<PreCodeScanResult> {
+    const { provider, config: pConfig } = this.getAvailableProvider(preferredProviderId);
     try {
       pConfig.requestCount += 1;
       pConfig.lastUsed = new Date().toISOString();
@@ -212,8 +282,8 @@ export class AIRouter {
   }
 
   // Execute Fix Generation
-  public async routeFixGeneration(input: FixGenerationInput) {
-    const { provider, config: pConfig } = this.getAvailableProvider();
+  public async routeFixGeneration(input: FixGenerationInput, preferredProviderId?: string) {
+    const { provider, config: pConfig } = this.getAvailableProvider(preferredProviderId);
     try {
       pConfig.requestCount += 1;
       pConfig.lastUsed = new Date().toISOString();
@@ -230,6 +300,30 @@ export class AIRouter {
         provider: 'Gemini AI Fix Engine'
       };
     }
+  }
+
+  // Execute Dynamic LLM Chat via Antigravity Local Engine
+  public async routeChat(input: ChatInput, preferredProviderId?: string): Promise<ChatResult> {
+    const targetProviderId = preferredProviderId || input.modelTier || this.activeProviderId;
+    const { provider, config: pConfig } = this.getAvailableProvider(targetProviderId);
+
+    try {
+      if (provider.generateChat) {
+        pConfig.requestCount += 1;
+        pConfig.lastUsed = new Date().toISOString();
+        return await provider.generateChat(input);
+      }
+    } catch (err) {
+      console.warn(`[AI Router] Chat failed on ${pConfig.id}, falling back to Antigravity Local Core:`, err);
+    }
+
+    // Direct fallback to Antigravity Local Core
+    const local = this.providers.get('antigravity-local-core') as AntigravityProvider;
+    if (local && local.generateChat) {
+      return await local.generateChat(input);
+    }
+
+    throw new Error('No AI provider available to process chat');
   }
 }
 

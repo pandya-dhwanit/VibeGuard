@@ -11,6 +11,23 @@ export interface FixGenerationInput {
   fileContent: string;
 }
 
+export interface ChatInput {
+  message: string;
+  history?: { role: 'user' | 'assistant' | 'system'; content: string }[];
+  vulnerability?: any;
+  projectContext?: any;
+  files?: { path: string; content: string }[];
+  modelTier?: string;
+  apiKey?: string;
+}
+
+export interface ChatResult {
+  reply: string;
+  suggestedQuestions: string[];
+  modelUsed: string;
+  isOffTopic?: boolean;
+}
+
 export abstract class BaseProvider {
   abstract id: string;
   abstract name: string;
@@ -33,4 +50,6 @@ export abstract class BaseProvider {
     lineEnd: number;
     originalCode: string;
   }>;
+
+  generateChat?(input: ChatInput): Promise<ChatResult>;
 }

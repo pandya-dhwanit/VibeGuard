@@ -13,13 +13,14 @@ import promptRoutes from './routes/promptRoutes.js';
 import aiProviderRoutes from './routes/aiProviderRoutes.js';
 import auditRoutes from './routes/auditRoutes.js';
 import reportRoutes from './routes/reportRoutes.js';
+import chatRoutes from './routes/chatRoutes.js';
 
 const app = express();
 
 // Middleware
 app.use(cors({ origin: true, credentials: true }));
-app.use(express.json({ limit: '50mb' }));
-app.use(express.urlencoded({ extended: true, limit: '50mb' }));
+app.use(express.json({ limit: '4000mb' }));
+app.use(express.urlencoded({ extended: true, limit: '4000mb' }));
 
 // Request Logger
 app.use((req, res, next) => {
@@ -49,6 +50,7 @@ app.use('/api/prompt', promptRoutes);
 app.use('/api/ai-providers', aiProviderRoutes);
 app.use('/api/audit-logs', auditRoutes);
 app.use('/api/reports', reportRoutes);
+app.use('/api/chat', chatRoutes);
 
 // Global Error Handler
 app.use((err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {

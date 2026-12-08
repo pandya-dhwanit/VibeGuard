@@ -162,6 +162,166 @@ app.post('/api/ping', (req, res) => {
 });`,
     remediationAdvice: 'Avoid invoking OS shells. Use `execFile` with argument arrays, or native language libraries rather than shell utilities.',
     tags: ['RCE', 'OS Command', 'Backend', 'Shell']
+  },
+  {
+    id: 'rule-gitignore-env',
+    code: 'SEC-DEVOPS-24',
+    title: 'Missing .env in .gitignore & Credential Leak Risk',
+    category: 'DEVOPS_GIT',
+    framework: 'CWE-200 | Git Security Hygiene',
+    defaultSeverity: 'CRITICAL',
+    enabled: true,
+    shortDescription: 'Audits project root to verify .gitignore exists and contains .env, .env.local, and *.pem.',
+    whatIsIt: 'Scans the repository structure to verify that `.gitignore` exists and explicitly excludes sensitive local environment files (`.env`, `.env.local`, `.env.*.local`, `*.pem`, `*.key`).',
+    whyCheckIt: 'When initializing a Git repo with `git init`, developers often run `git add . && git commit` before creating `.gitignore`. As a result, `.env` containing production database passwords and API keys gets pushed to GitHub.',
+    realWorldImpact: 'Over 100,000 API keys and database credentials are leaked to GitHub daily within seconds of repo creation, triggering automated bot attacks and huge cloud bills.',
+    vulnerableSnippet: `# ❌ VULNERABLE: Incomplete or missing .gitignore
+# .env and sensitive certificate keys are not ignored and get committed
+node_modules/
+dist/
+build/`,
+    secureSnippet: `# ✅ SECURE: Comprehensive secret & environment file exclusion (.gitignore)
+.env
+.env.local
+.env.*.local
+.env.production
+*.pem
+*.key
+*.cert`,
+    remediationAdvice: 'Audit project root to verify .gitignore exists and contains .env, .env.local, and *.pem before committing code to version control.',
+    tags: ['Category 5', 'Git', 'DevOps', '.gitignore', '.env', 'Secrets']
+  },
+  {
+    id: 'rule-seed-admin-creds',
+    code: 'SEC-DB-25',
+    title: 'Hardcoded Default Admin Credentials in Seed Scripts',
+    category: 'DEVOPS_GIT',
+    framework: 'CWE-1188 | CIS Benchmark 2.1',
+    defaultSeverity: 'CRITICAL',
+    enabled: true,
+    shortDescription: 'Detects hardcoded default admin passwords (admin123, password123) in database seed scripts.',
+    whatIsIt: 'Audits database seed scripts (`seed.js`, `seed.ts`, `init.sql`, `migrations`) for default administrative user accounts configured with static, well-known passwords (e.g. `admin@app.com` / `admin123` or `password123`).',
+    whyCheckIt: 'Seed scripts are routinely run during automated deployments or initial setup. If static credentials are left active in deployed production databases, attackers can immediately take over the application.',
+    realWorldImpact: 'Massive automated credential stuffing attacks target newly deployed instances with default admin usernames and passwords to gain instant administrative access.',
+    vulnerableSnippet: `// ❌ VULNERABLE: Default credentials left active in deployed production database
+await User.create({
+  email: 'admin@app.com',
+  passwordHash: 'admin123',
+  role: 'admin'
+});`,
+    secureSnippet: `// ✅ SECURE: Dynamic password generation from ENV with forced password rotation
+import crypto from 'crypto';
+import bcrypt from 'bcrypt';
+
+const initialAdminPass = process.env.INITIAL_ADMIN_PASSWORD || crypto.randomBytes(16).toString('hex');
+const passwordHash = await bcrypt.hash(initialAdminPass, 12);
+
+await User.create({
+  email: process.env.INITIAL_ADMIN_EMAIL || 'admin@app.com',
+  passwordHash,
+  role: 'admin',
+  mustChangePasswordOnFirstLogin: true
+});
+
+if (!process.env.INITIAL_ADMIN_PASSWORD) {
+  console.log(\`[BOOTSTRAP] Generated Initial Admin Password: \${initialAdminPass}\`);
+}`,
+    remediationAdvice: 'Force dynamic password generation on initial boot from environment variables, or require an immediate mandatory password change on first login.',
+    tags: ['Category 5', 'Database', 'Seed Scripts', 'Default Credentials', 'Admin Auth']
+  },
+  {
+    id: 'rule-rate-limit',
+    code: 'SEC-AUTH-06',
+    title: 'Missing Rate Limiting on Auth Endpoints',
+    category: 'AUTH_SESSION',
+    framework: 'OWASP Top 10 A07:2021 | CWE-307',
+    defaultSeverity: 'HIGH',
+    enabled: true,
+    shortDescription: 'Audits authentication endpoints (/login, /register, /forgot-password, /verify-otp) for brute-force rate limit protection.',
+    whatIsIt: 'Detects public authentication, login, registration, password reset, and 2FA/OTP verification endpoints that lack request throttling or rate limiting middleware (e.g. `express-rate-limit`).',
+    whyCheckIt: 'Without rate limiting, attackers can execute automated credential stuffing attacks, dictionary brute-force attacks on user passwords, or rapidly guess 4-digit/6-digit OTP confirmation codes within seconds.',
+    realWorldImpact: 'Massive automated botnets breach thousands of user accounts daily through unthrottled login endpoints and exhaust SMS/Email OTP billing quotas.',
+    vulnerableSnippet: `// ❌ VULNERABLE: No rate limiter on sensitive login endpoint
+app.post('/api/login', async (req, res) => {
+  const { email, password } = req.body;
+  const user = await User.findOne({ email });
+  if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
+    return res.status(401).json({ error: 'Invalid credentials' });
+  }
+  res.json({ token: generateJWT(user) });
+});`,
+    secureSnippet: `// ✅ SECURE: Strict IP-based rate limiting on auth endpoints
+import rateLimit from 'express-rate-limit';
+
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 5, // Maximum 5 attempts per window
+  message: { error: 'Too many login attempts. Please try again after 15 minutes.' },
+  standardHeaders: true,
+  legacyHeaders: false
+});
+
+// Apply rate limiter middleware to login route
+app.post('/api/login', authLimiter, async (req, res) => {
+  const { email, password } = req.body;
+  const user = await User.findOne({ email });
+  if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
+    return res.status(401).json({ error: 'Invalid credentials' });
+  }
+  res.json({ token: generateJWT(user) });
+});`,
+    remediationAdvice: 'Attach `express-rate-limit` or Redis token-bucket middleware to all sensitive `/login`, `/register`, `/forgot-password`, and `/verify-otp` endpoints.',
+    tags: ['Authentication', 'Rate Limiting', 'Brute Force', 'OWASP Top 10', 'CWE-307', 'Credential Stuffing']
+  },
+  {
+    id: 'rule-session-fixation',
+    code: 'SEC-AUTH-07',
+    title: 'Session Fixation Vulnerability on Login',
+    category: 'AUTH_SESSION',
+    framework: 'OWASP Top 10 A07:2021 | CWE-384',
+    defaultSeverity: 'MEDIUM',
+    enabled: true,
+    shortDescription: 'Verifies that session identifiers are destroyed and regenerated upon successful user authentication.',
+    whatIsIt: 'Session Fixation occurs when an application authenticates a user without regenerating the active session ID (e.g. keeping the anonymous pre-login cookie `connect.sid` active after authentication).',
+    whyCheckIt: 'An attacker can pre-set a known session ID in a victim\'s browser (via phishing links or subdomain cookie tossing). When the victim logs in, if the session ID is not rotated, the attacker uses their pre-known session ID to instantly access the victim\'s account.',
+    realWorldImpact: 'Silent account hijacking without password compromise, bypassing multi-factor authentication once session tokens are fixed.',
+    vulnerableSnippet: `// ❌ VULNERABLE: Session ID is NOT regenerated after login
+app.post('/api/login', async (req, res) => {
+  const { username, password } = req.body;
+  const user = await authenticate(username, password);
+
+  if (user) {
+    // 🚨 Same session ID continues to be used!
+    req.session.userId = user.id;
+    req.session.role = user.role;
+    return res.json({ success: true });
+  }
+  res.status(401).json({ error: 'Invalid credentials' });
+});`,
+    secureSnippet: `// ✅ SECURE: Regenerate session ID upon successful authentication
+app.post('/api/login', async (req, res) => {
+  const { username, password } = req.body;
+  const user = await authenticate(username, password);
+
+  if (user) {
+    // 🛡️ Regenerate session to issue a brand new session ID
+    req.session.regenerate((err) => {
+      if (err) return res.status(500).json({ error: 'Session error' });
+
+      req.session.userId = user.id;
+      req.session.role = user.role;
+
+      req.session.save((err) => {
+        if (err) return res.status(500).json({ error: 'Session save error' });
+        res.json({ success: true, user: { id: user.id, username: user.username } });
+      });
+    });
+    return;
+  }
+  res.status(401).json({ error: 'Invalid credentials' });
+});`,
+    remediationAdvice: 'Always call `req.session.regenerate()` immediately before writing authenticated user state into the session store upon successful login.',
+    tags: ['Authentication', 'Session Fixation', 'Cookies', 'CWE-384', 'Account Takeover']
   }
 ];
 

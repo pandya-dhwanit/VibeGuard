@@ -16,11 +16,13 @@ import {
   Lock,
   Eye,
   Layers,
-  Code2
+  Code2,
+  Download
 } from 'lucide-react';
 import { ScoreGauge } from '../components/common/ScoreGauge';
 import { SeverityBadge } from '../components/common/SeverityBadge';
 import { extractClientTaintFlows, TaintGraph, TaintNode } from '../lib/taintGraphClientService';
+import { downloadCodebaseAsZip } from '../lib/exportCodebase';
 
 interface ProjectWorkspacePageProps {
   initialView?: 'code' | 'taint';
@@ -46,6 +48,31 @@ export const ProjectWorkspacePage: React.FC<ProjectWorkspacePageProps> = ({
 
   const [activeTab, setActiveTab] = useState<'code' | 'taint'>(initialView);
   const [taintGraphs, setTaintGraphs] = useState<TaintGraph[]>([]);
+  const [isDownloadingZip, setIsDownloadingZip] = useState<boolean>(false);
+
+  const handleDownloadCodebase = async () => {
+    if (!activeFiles || activeFiles.length === 0) {
+      alert('No files available in this project to download.');
+      return;
+    }
+    setIsDownloadingZip(true);
+    try {
+      await downloadCodebaseAsZip(
+        activeProject?.name || 'project',
+        activeFiles,
+        {
+          vulnerabilities,
+          securityScore: activeProject?.securityScore,
+          suffix: 'codebase'
+        }
+      );
+    } catch (err: any) {
+      console.error('[Workspace] Export error:', err);
+      alert(err.message || 'Failed to download ZIP archive.');
+    } finally {
+      setIsDownloadingZip(false);
+    }
+  };
 
   // Generate or extract Taint Flow Graphs
   useEffect(() => {
@@ -157,10 +184,20 @@ export const ProjectWorkspacePage: React.FC<ProjectWorkspacePageProps> = ({
           <button
             onClick={() => scanActiveProject()}
             disabled={scanProgress.isScanning || !activeProject}
-            className="px-3.5 py-1.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 dark:text-cyan-300 text-cyan-700 border border-cyan-500/30 text-xs font-mono font-bold flex items-center gap-1.5 transition-all shadow-sm"
+            className="px-3.5 py-1.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 dark:text-cyan-300 text-cyan-700 border border-cyan-500/30 text-xs font-mono font-bold flex items-center gap-1.5 transition-all shadow-sm cursor-pointer"
           >
             <Play className="w-3.5 h-3.5 fill-current" />
             {scanProgress.isScanning ? 'Scanning...' : 'Re-Scan Codebase'}
+          </button>
+
+          <button
+            onClick={handleDownloadCodebase}
+            disabled={isDownloadingZip || activeFiles.length === 0}
+            className="px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 dark:text-emerald-300 text-emerald-700 border border-emerald-500/30 text-xs font-mono font-bold flex items-center gap-1.5 transition-all shadow-sm cursor-pointer disabled:opacity-50"
+            title="Download full project codebase as a ZIP archive"
+          >
+            <Download className="w-3.5 h-3.5" />
+            {isDownloadingZip ? 'Packaging...' : 'Download Codebase (.zip)'}
           </button>
 
           <span className="text-xs font-mono text-slate-400 flex items-center gap-1.5 pl-2 border-l border-[#1f293d] dark:border-[#1f293d] border-slate-200">

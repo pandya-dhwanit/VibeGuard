@@ -48,7 +48,7 @@ export class GitHubService {
     branch?: string;
     autoScan?: boolean;
     userId?: string;
-  }): Promise<{ project: Project; fileCount: number; scan?: Scan }> {
+  }): Promise<{ project: Project; fileCount: number; scan?: Scan; files: ProjectFile[] }> {
     const { owner, repo } = this.parseGitHubUrl(params.repoUrl);
     const projectName = params.projectName || `${owner}/${repo}`;
     const branch = params.branch || 'main';
@@ -124,7 +124,8 @@ export class GitHubService {
       scan = await securityScanner.scanProject(project.id);
     }
 
-    return { project, fileCount, scan };
+    const files = projectService.getFiles(project.id);
+    return { project, fileCount, files, scan };
   }
 }
 

@@ -17,6 +17,8 @@ import { LandingPage } from './pages/LandingPage';
 import { TermsAndConditionsPage } from './pages/TermsAndConditionsPage';
 import { SecurityLearningHubPage } from './pages/SecurityLearningHubPage';
 import { AISecurityChatbotPage } from './pages/AISecurityChatbotPage';
+import { AIPromptStudioPage } from './pages/AIPromptStudioPage';
+import { FullProjectAIFixPage } from './pages/FullProjectAIFixPage';
 import { CreateProjectModal } from './components/projects/CreateProjectModal';
 import { GitHubImportModal } from './components/projects/GitHubImportModal';
 import { ThemeProvider } from './context/ThemeContext';
@@ -40,8 +42,12 @@ const AppContent: React.FC = () => {
         return <ProjectsPage setCurrentTab={setCurrentTab} />;
       case 'workspace':
         return <ProjectWorkspacePage initialView="code" setCurrentTab={setCurrentTab} />;
+      case 'full-project-fix':
+        return <FullProjectAIFixPage setCurrentTab={setCurrentTab} />;
       case 'ai-chatbot':
         return <AISecurityChatbotPage />;
+      case 'prompt-studio':
+        return <AIPromptStudioPage setCurrentTab={setCurrentTab} />;
       case 'learning-hub':
         return <SecurityLearningHubPage />;
       case 'security-rules':
@@ -86,7 +92,7 @@ const AppContent: React.FC = () => {
       <GitHubImportModal
         isOpen={isGitHubOpen}
         onClose={() => setIsGitHubOpen(false)}
-        onSuccess={() => setCurrentTab('workspace')}
+        onSuccess={(targetTab) => setCurrentTab(targetTab || 'workspace')}
       />
     </Layout>
   );

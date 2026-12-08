@@ -2,15 +2,60 @@ import { Router } from 'express';
 import multer from 'multer';
 import { projectService } from '../services/projectService.js';
 import { gitHubService } from '../services/githubService.js';
+import { securityScanner } from '../scanner/SecurityScanner.js';
 
 const router = Router();
-const upload = multer({ limits: { fileSize: 50 * 1024 * 1024 } }); // 50MB limit
+const upload = multer({ limits: { fileSize: 4 * 1024 * 1024 * 1024 } }); // 4GB limit for massive 3GB+ projects
 
 // List projects
 router.get('/', (req, res) => {
   const userId = (req.headers['x-user-id'] as string) || (req.query.userId as string);
   const projects = projectService.listProjects(userId);
   res.json({ success: true, projects });
+});
+
+// Import Project from ZIP Archive (Supports Large Projects up to 100MB) & Auto-Scan
+router.post('/import-zip', upload.single('file'), async (req, res) => {
+  if (!req.file) {
+    return res.status(400).json({ success: false, error: 'ZIP archive file is required' });
+  }
+
+  try {
+    const originalName = req.file.originalname || 'project.zip';
+    const cleanName = req.body?.projectName || originalName.replace(/\.zip$/i, '') || 'Imported Project';
+    const language = req.body?.language || 'JavaScript/TypeScript';
+    const userId = (req.headers['x-user-id'] as string) || req.body?.userId || 'usr_guest';
+    const autoScan = req.body?.autoScan !== 'false' && req.body?.autoScan !== false;
+
+    // 1. Create project
+    const project = projectService.createProject(
+      cleanName,
+      `Imported from ZIP archive: ${originalName}`,
+      language,
+      userId
+    );
+
+    // 2. Extract files using AdmZip (efficient in-memory buffer processing)
+    const { fileCount, files } = await projectService.importZip(project.id, req.file.buffer);
+
+    // 3. Auto-scan all extracted project code if requested
+    let scan: any = undefined;
+    if (autoScan && files.length > 0) {
+      console.log(`[ZIP Import] Auto-triggering AI Security Scan for imported project ${project.name} (${fileCount} files)...`);
+      scan = await securityScanner.scanProject(project.id);
+    }
+
+    res.status(201).json({
+      success: true,
+      project,
+      fileCount,
+      files,
+      scan
+    });
+  } catch (err: any) {
+    console.error('[ZIP Import Route Error]', err);
+    res.status(500).json({ success: false, error: err.message || 'Failed to process and scan ZIP archive' });
+  }
 });
 
 // Import GitHub Repository & Optional Auto-Scan
@@ -120,9 +165,51 @@ router.post('/:id/upload-zip', upload.single('file'), async (req, res) => {
   }
 });
 
-// Import folder files
+// Create Project directly from Folder & Optional Auto-Scan (Supports large codebases up to 3GB)
+router.post('/import-folder', async (req, res) => {
+  const { folderName, files, language, autoScan } = req.body;
+  if (!Array.isArray(files)) {
+    return res.status(400).json({ success: false, error: 'Files array is required' });
+  }
+
+  try {
+    const cleanName = folderName?.trim() || 'Imported Folder Project';
+    const userId = (req.headers['x-user-id'] as string) || req.body?.userId || 'usr_guest';
+
+    // 1. Create project
+    const project = projectService.createProject(
+      cleanName,
+      `Imported from directory folder: ${cleanName}`,
+      language || 'JavaScript/TypeScript',
+      userId
+    );
+
+    // 2. Import folder files
+    const { fileCount, files: parsedFiles } = projectService.importFolderFiles(project.id, files);
+
+    // 3. Auto-scan if requested
+    let scan: any = undefined;
+    if (autoScan !== false && parsedFiles.length > 0) {
+      console.log(`[Folder Import] Auto-triggering AI Security Scan for imported project ${project.name} (${fileCount} files)...`);
+      scan = await securityScanner.scanProject(project.id);
+    }
+
+    res.status(201).json({
+      success: true,
+      project,
+      fileCount,
+      files: parsedFiles,
+      scan
+    });
+  } catch (err: any) {
+    console.error('[Folder Import Route Error]', err);
+    res.status(500).json({ success: false, error: err.message || 'Failed to import folder codebase' });
+  }
+});
+
+// Import folder files (with support for append / chunking)
 router.post('/:id/import-folder', (req, res) => {
-  const { files } = req.body;
+  const { files, append } = req.body;
   if (!Array.isArray(files)) {
     return res.status(400).json({ success: false, error: 'Files array required' });
   }
@@ -130,7 +217,7 @@ router.post('/:id/import-folder', (req, res) => {
   const projectId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
 
   try {
-    const result = projectService.importFolderFiles(projectId, files);
+    const result = projectService.importFolderFiles(projectId, files, append === true);
     res.json({ success: true, ...result });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });

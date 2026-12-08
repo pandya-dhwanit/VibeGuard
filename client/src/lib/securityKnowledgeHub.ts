@@ -489,13 +489,476 @@ const hash = await bcrypt.hash(password, saltRounds);`,
       explanation: 'Replaced weak MD5 hash with salted bcrypt key derivation.',
       whyThisFix: 'bcrypt introduces adaptive work factor and cryptographic salts to protect against rainbow table and GPU brute-force attacks.'
     }
+  },
+
+  MISSING_GITIGNORE_ENV: {
+    standardCode: 'CWE-200 | Git Security Hygiene',
+    standardName: 'Missing .env in .gitignore & Credential Leak Risk',
+    cwe: 'CWE-200',
+    videoTutorials: [
+      {
+        title: 'Gitignore in 100 Seconds',
+        channel: 'Fireship',
+        duration: '2:12 min',
+        embedId: 'IBz_t6_r0jI',
+        url: 'https://www.youtube.com/watch?v=IBz_t6_r0jI',
+        level: 'Beginner',
+        description: 'Why .gitignore is mandatory before your first git commit and how to hide .env secrets.'
+      },
+      {
+        title: 'How to Remove .env from Git History (BFG Repo-Cleaner Tutorial)',
+        channel: 'Web Dev Simplified',
+        duration: '8:30 min',
+        url: 'https://www.youtube.com/results?search_query=how+to+remove+env+from+git+history',
+        level: 'Intermediate',
+        description: 'Complete guide to purging committed credentials from git commit logs.'
+      }
+    ],
+    officialDocs: [
+      {
+        title: 'Ignoring Files & Managing .gitignore',
+        organization: 'GitHub Official Docs',
+        url: 'https://docs.github.com/en/get-started/getting-started-with-git/ignoring-files',
+        badge: 'Industry Standard',
+        description: 'Official GitHub documentation on configuring .gitignore to prevent secret leaks.'
+      },
+      {
+        title: 'Git Secrets Best Practices & Pre-Commit Guards',
+        organization: 'OWASP Foundation',
+        url: 'https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html',
+        badge: 'Security Standard',
+        description: 'OWASP recommendations on git pre-commit hooks, secret detection, and key isolation.'
+      }
+    ],
+    communityThreads: [
+      {
+        platform: 'StackOverflow',
+        subredditOrTag: 'git / .gitignore',
+        title: 'Why is .gitignore not ignoring my .env file after git add .?',
+        url: 'https://stackoverflow.com/questions/1139762/ignore-files-that-have-already-been-committed-to-a-git-repository',
+        highlight: 'Accepted answer with 3,500+ upvotes explaining git rm --cached .env'
+      },
+      {
+        platform: 'Reddit',
+        subredditOrTag: 'r/programming',
+        title: 'Pushed production .env to public GitHub - Automated bot stole credentials in 15 seconds',
+        url: 'https://www.reddit.com/r/programming/search/?q=pushed+env+to+github',
+        highlight: 'Community breakdown of automated key harvesting bots scraping public GitHub events'
+      }
+    ],
+    stepByStepGuide: [
+      'Create a .gitignore file in the root directory of your repository immediately upon git init.',
+      'Add .env, .env.local, .env.*.local, *.pem, and *.key to the .gitignore file.',
+      'If .env was already committed to Git cache, untrack it: git rm --cached .env',
+      'Commit your .gitignore file before staging application source files: git commit -m "chore: add .gitignore"',
+      'If sensitive keys were pushed to a public remote, immediately rotate and revoke the secrets in your provider console.'
+    ],
+    sampleFix: {
+      original: `# ❌ VULNERABLE: Incomplete or missing .gitignore
+node_modules/
+dist/
+build/
+# .env and certificates are NOT ignored!`,
+      fixed: `# ✅ SECURE: Comprehensive .gitignore secret protection
+.env
+.env.local
+.env.*.local
+.env.production
+*.pem
+*.key
+*.cert`,
+      explanation: 'Added .env, .env.local, and certificate file patterns to .gitignore.',
+      whyThisFix: 'Prevents Git from tracking and pushing database credentials, API tokens, and private RSA keys to remote repositories.'
+    }
+  },
+
+  DEFAULT_ADMIN_CREDENTIALS: {
+    standardCode: 'CWE-1188 | CIS Benchmark 2.1',
+    standardName: 'Hardcoded Default Admin Credentials in Seed Scripts',
+    cwe: 'CWE-1188',
+    videoTutorials: [
+      {
+        title: 'Why Default Passwords are a Cyber Disaster',
+        channel: 'Computerphile',
+        duration: '9:40 min',
+        url: 'https://www.youtube.com/results?search_query=default+passwords+security+vulnerability',
+        level: 'Beginner',
+        description: 'How threat actors use credential dictionaries to target default admin accounts on new deployments.'
+      },
+      {
+        title: 'Secure Database Seeding & Admin Bootstrap in Node.js',
+        channel: 'Traversy Media',
+        duration: '11:15 min',
+        url: 'https://www.youtube.com/results?search_query=secure+database+seed+script+nodejs',
+        level: 'Intermediate',
+        description: 'How to safely seed databases with randomized initial credentials and forced password changes.'
+      }
+    ],
+    officialDocs: [
+      {
+        title: 'Database Security & Initialization Cheat Sheet',
+        organization: 'OWASP Foundation',
+        url: 'https://cheatsheetseries.owasp.org/cheatsheets/Database_Security_Cheat_Sheet.html',
+        badge: 'Industry Standard',
+        description: 'Official OWASP rules banning hardcoded default accounts and static master passwords.'
+      },
+      {
+        title: 'CIS Benchmark for Account & Password Management',
+        organization: 'CIS Security Benchmarks',
+        url: 'https://www.cisecurity.org/cis-benchmarks',
+        badge: 'Compliance Standard',
+        description: 'Mandates unique randomized passwords on installation and prompt credential change.'
+      }
+    ],
+    communityThreads: [
+      {
+        platform: 'StackOverflow',
+        subredditOrTag: 'prisma / node.js',
+        title: 'How to securely seed initial admin user in production without hardcoding passwords?',
+        url: 'https://stackoverflow.com/questions/68798059/how-to-seed-admin-user-securely-with-prisma',
+        highlight: 'Recommends generating crypto-random temporary password or loading from process.env.ADMIN_INITIAL_PASSWORD'
+      },
+      {
+        platform: 'Reddit',
+        subredditOrTag: 'r/netsec',
+        title: 'Attacker took over production SaaS via default admin123 password left in seed script',
+        url: 'https://www.reddit.com/r/netsec/search/?q=default+admin+credentials+seed',
+        highlight: 'Post-mortem of a startup database breach caused by leaving seed.js active in production'
+      }
+    ],
+    stepByStepGuide: [
+      'Locate seed scripts (seed.js, seed.ts, init.sql) containing static default credentials like admin@app.com or admin123.',
+      'Refactor the seed script to read the initial admin password from an environment variable (process.env.INITIAL_ADMIN_PASSWORD).',
+      'If no password is provided in ENV, generate a dynamic cryptographically secure random password using crypto.randomBytes(16).toString("hex").',
+      'Hash the password using a strong algorithm like bcrypt (12 rounds) or Argon2id.',
+      'Set a mustChangePasswordOnFirstLogin: true flag in the user database table to enforce immediate credential rotation on first admin login.'
+    ],
+    sampleFix: {
+      original: `// ❌ VULNERABLE: Hardcoded default admin credentials in seed script
+await User.create({
+  email: 'admin@app.com',
+  passwordHash: 'admin123',
+  role: 'admin'
+});`,
+      fixed: `// ✅ SECURE: Dynamic password generation with forced first-login password rotation
+import crypto from 'crypto';
+import bcrypt from 'bcrypt';
+
+const tempPassword = process.env.INITIAL_ADMIN_PASSWORD || crypto.randomBytes(16).toString('hex');
+const passwordHash = await bcrypt.hash(tempPassword, 12);
+
+await User.create({
+  email: process.env.INITIAL_ADMIN_EMAIL || 'admin@app.com',
+  passwordHash,
+  role: 'admin',
+  mustChangePasswordOnFirstLogin: true
+});
+
+if (!process.env.INITIAL_ADMIN_PASSWORD) {
+  console.log(\`[BOOTSTRAP] Generated Initial Admin Password: \${tempPassword}\`);
+}`,
+      explanation: 'Replaced hardcoded static password with dynamic cryptographic generation and forced password change flag.',
+      whyThisFix: 'Prevents unauthorized administrative takeover by attackers scanning newly deployed systems for well-known default passwords.'
+    }
+  },
+
+  AUTH_BYPASS: {
+    standardCode: 'OWASP Top 10 A01:2021 | CWE-287',
+    standardName: 'Broken Authentication & Access Control Bypass',
+    cwe: 'CWE-287',
+    videoTutorials: [
+      {
+        title: 'Authentication & Authorization Flaws Explained',
+        channel: 'PwnFunction',
+        duration: '9:20 min',
+        embedId: 'EoaDgAg-57M',
+        url: 'https://www.youtube.com/results?search_query=authentication+bypass+pwnfunction',
+        level: 'Intermediate',
+        description: 'How missing authorization middleware and client-side trust lead to full auth bypass.'
+      },
+      {
+        title: 'JWT Security Best Practices & Token Verification',
+        channel: 'Web Dev Simplified',
+        duration: '11:45 min',
+        embedId: '7Q17ubqLfaM',
+        url: 'https://www.youtube.com/results?search_query=jwt+authentication+security+web+dev+simplified',
+        level: 'Intermediate',
+        description: 'Implementing robust server-side token checks and avoiding none-algorithm exploits.'
+      }
+    ],
+    officialDocs: [
+      {
+        title: 'Authentication Cheat Sheet',
+        organization: 'OWASP Foundation',
+        url: 'https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html',
+        badge: 'Industry Standard',
+        description: 'OWASP guidelines on session management, MFA, and multi-factor defense.'
+      }
+    ],
+    communityThreads: [
+      {
+        platform: 'StackOverflow',
+        subredditOrTag: 'express / jwt',
+        title: 'How to properly verify JWT in Express route middleware without bypass vulnerabilities',
+        url: 'https://stackoverflow.com/questions/39926104/how-to-verify-jwt-token-in-express-js',
+        highlight: 'Explains strict signature verification and expiry checks'
+      }
+    ],
+    stepByStepGuide: [
+      'Ensure all protected routes require authenticated session tokens or API keys.',
+      'Validate token signatures strictly with cryptographically sound secrets (minimum 256-bit).',
+      'Never trust client-side role claims without verifying against database records.'
+    ],
+    sampleFix: {
+      original: `// ❌ VULNERABLE: Client-controlled role trust
+app.get('/api/admin', (req, res) => {
+  if (req.headers['x-role'] === 'admin') return res.json({ data: 'secrets' });
+});`,
+      fixed: `// ✅ SECURE: Cryptographically verified JWT auth middleware
+import jwt from 'jsonwebtoken';
+app.get('/api/admin', verifyToken, requireRole('admin'), (req, res) => {
+  res.json({ data: 'secrets' });
+});`,
+      explanation: 'Replaced unverified client header with signed JWT token and role authorization middleware.',
+      whyThisFix: 'Prevents unauthorized users from escalating privileges by injecting fake header values.'
+    }
+  },
+
+  MISSING_RATE_LIMITING: {
+    standardCode: 'OWASP Top 10 A07:2021 | CWE-307',
+    standardName: 'Missing Rate Limiting on Auth Endpoints',
+    cwe: 'CWE-307',
+    videoTutorials: [
+      {
+        title: 'How to Rate Limit an API in Node.js (express-rate-limit Tutorial)',
+        channel: 'Web Dev Simplified',
+        duration: '6:15 min',
+        embedId: 'm4x3kvd7lF4',
+        url: 'https://www.youtube.com/results?search_query=express+rate+limit+web+dev+simplified',
+        level: 'Beginner',
+        description: 'Learn how to prevent brute-force attacks and credential stuffing with express-rate-limit.'
+      },
+      {
+        title: 'Brute Force Attacks & Rate Limiting Explained in 100 Seconds',
+        channel: 'Fireship',
+        duration: '2:20 min',
+        url: 'https://www.youtube.com/results?search_query=brute+force+attacks+fireship',
+        level: 'Beginner',
+        description: 'Visual breakdown of why unthrottled endpoints allow massive botnet dictionary attacks.'
+      }
+    ],
+    officialDocs: [
+      {
+        title: 'OWASP Authentication Cheat Sheet - Rate Limiting & Account Lockout',
+        organization: 'OWASP Foundation',
+        url: 'https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html#protecting-against-automated-attacks',
+        badge: 'OWASP Standard',
+        description: 'Industry-standard guidelines for throttling authentication attempts, IP-based limits, and captcha triggers.'
+      },
+      {
+        title: 'express-rate-limit Official Documentation',
+        organization: 'Express.js Community',
+        url: 'https://github.com/express-rate-limit/express-rate-limit',
+        badge: 'Library Guide',
+        description: 'Basic and distributed Redis rate-limiting middleware configuration for Express applications.'
+      }
+    ],
+    communityThreads: [
+      {
+        platform: 'Reddit',
+        subredditOrTag: 'r/node',
+        title: 'Why you should ALWAYS put rate limiting on your /api/login and /api/register routes',
+        url: 'https://www.reddit.com/r/node/search/?q=rate+limit+auth+login',
+        highlight: 'Community war stories about unthrottled APIs getting overwhelmed by dark web credential stuffing lists.'
+      },
+      {
+        platform: 'StackOverflow',
+        subredditOrTag: 'express / security',
+        title: 'Best practice for implementing rate limiting on login routes in Node.js',
+        url: 'https://stackoverflow.com/questions/42168341/how-to-rate-limit-login-attempts-in-node-express',
+        highlight: 'Explains windowMs, max count, and custom error handling responses.'
+      }
+    ],
+    stepByStepGuide: [
+      'Install `express-rate-limit` via `npm install express-rate-limit`.',
+      'Create a dedicated authentication limiter instance with strict limits (e.g. 5 attempts per 15 minutes).',
+      'Attach the rate limiter middleware directly before your `/api/login`, `/api/register`, `/api/forgot-password`, or `/api/verify-otp` route handlers.',
+      'Return a friendly 429 Too Many Requests response with standard `Retry-After` headers.'
+    ],
+    sampleFix: {
+      original: `// ❌ VULNERABLE: No rate limiting on login endpoint
+app.post('/api/login', async (req, res) => {
+  const { email, password } = req.body;
+  const user = await User.findOne({ email });
+  if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
+    return res.status(401).json({ error: 'Invalid credentials' });
+  }
+  res.json({ token: generateJWT(user) });
+});`,
+      fixed: `// ✅ SECURE: Strict Rate Limiting on Auth Endpoints
+import rateLimit from 'express-rate-limit';
+
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 5, // Maximum 5 attempts per IP
+  message: { error: 'Too many login attempts. Please try again after 15 minutes.' },
+  standardHeaders: true,
+  legacyHeaders: false
+});
+
+app.post('/api/login', authLimiter, async (req, res) => {
+  const { email, password } = req.body;
+  const user = await User.findOne({ email });
+  if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
+    return res.status(401).json({ error: 'Invalid credentials' });
+  }
+  res.json({ token: generateJWT(user) });
+});`,
+      explanation: 'Attached `authLimiter` middleware to throttle requests to a maximum of 5 attempts every 15 minutes per IP address.',
+      whyThisFix: 'Blocks automated brute-force password guessers and credential stuffing scripts by returning HTTP 429 after 5 failed attempts.'
+    }
+  },
+
+  SESSION_FIXATION: {
+    standardCode: 'OWASP Top 10 A07:2021 | CWE-384',
+    standardName: 'Session Fixation Vulnerability on Authentication',
+    cwe: 'CWE-384',
+    videoTutorials: [
+      {
+        title: 'Session Fixation Attacks & How to Stop Them (Cybersecurity)',
+        channel: 'PwnFunction',
+        duration: '4:50 min',
+        url: 'https://www.youtube.com/results?search_query=session+fixation+attack+explained',
+        level: 'Intermediate',
+        description: 'Deep dive animation into session identifier reuse and cookie fixation exploitation.'
+      },
+      {
+        title: 'Express Sessions & Security Best Practices',
+        channel: 'Dave Gray',
+        duration: '8:30 min',
+        url: 'https://www.youtube.com/results?search_query=express+session+security+best+practices',
+        level: 'Intermediate',
+        description: 'How to safely handle session IDs, cookies, and session regeneration in Node.js.'
+      }
+    ],
+    officialDocs: [
+      {
+        title: 'OWASP Session Management Cheat Sheet - Session ID Renewal',
+        organization: 'OWASP Foundation',
+        url: 'https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html#renew-the-session-id-after-any-privilege-level-change',
+        badge: 'OWASP Standard',
+        description: 'Mandatory requirement to renew the session identifier after any privilege level change, specifically upon authentication.'
+      },
+      {
+        title: 'express-session req.session.regenerate() Guide',
+        organization: 'Express.js',
+        url: 'https://github.com/expressjs/session#reqsessionregeneratefn',
+        badge: 'API Reference',
+        description: 'Official API reference for creating a new session ID and discarding the previous anonymous session.'
+      }
+    ],
+    communityThreads: [
+      {
+        platform: 'StackOverflow',
+        subredditOrTag: 'node / session',
+        title: 'Why should I call req.session.regenerate upon successful login in Express?',
+        url: 'https://stackoverflow.com/questions/24794269/when-should-i-use-req-session-regenerate',
+        highlight: 'Explains preventing session fixation by invalidating pre-auth session IDs.'
+      },
+      {
+        platform: 'Reddit',
+        subredditOrTag: 'r/netsec',
+        title: 'Session Fixation vs Session Hijacking: Clear technical distinctions',
+        url: 'https://www.reddit.com/r/netsec/search/?q=session+fixation+vulnerability',
+        highlight: 'Detailed discussion on how pre-authenticated cookie injection is exploited.'
+      }
+    ],
+    stepByStepGuide: [
+      'Locate the route handler or authentication controller responsible for validating credentials.',
+      'Upon verifying credentials, immediately call `req.session.regenerate(callback)`.',
+      'Store the authenticated user identifiers (`userId`, `role`, `email`) inside the newly regenerated session.',
+      'Call `req.session.save()` before returning the HTTP success response to ensure the new cookie is flushed.'
+    ],
+    sampleFix: {
+      original: `// ❌ VULNERABLE: Keeps old session ID active after login
+app.post('/api/login', async (req, res) => {
+  const { username, password } = req.body;
+  const user = await authenticate(username, password);
+  if (user) {
+    req.session.userId = user.id;
+    req.session.role = user.role;
+    return res.json({ success: true });
+  }
+  res.status(401).json({ error: 'Invalid credentials' });
+});`,
+      fixed: `// ✅ SECURE: Regenerates session ID on login
+app.post('/api/login', async (req, res) => {
+  const { username, password } = req.body;
+  const user = await authenticate(username, password);
+  if (user) {
+    req.session.regenerate((err) => {
+      if (err) return res.status(500).json({ error: 'Session renewal failed' });
+      req.session.userId = user.id;
+      req.session.role = user.role;
+      req.session.save((saveErr) => {
+        if (saveErr) return res.status(500).json({ error: 'Session save failed' });
+        res.json({ success: true, user: { id: user.id, username: user.username } });
+      });
+    });
+    return;
+  }
+  res.status(401).json({ error: 'Invalid credentials' });
+});`,
+      explanation: 'Invoked `req.session.regenerate()` immediately upon successful credential validation to assign a brand new session cookie.',
+      whyThisFix: 'Prevents session fixation attacks by ensuring any pre-established anonymous session ID cannot be used to access the authenticated account.'
+    }
   }
 };
 
-export function getSecurityKnowledge(type: string): SecurityKnowledgeEntry {
+function rotateArray<T>(arr: T[], offset: number): T[] {
+  if (!arr || arr.length <= 1) return arr;
+  const shift = Math.abs(offset) % arr.length;
+  return [...arr.slice(shift), ...arr.slice(0, shift)];
+}
+
+export function getSecurityKnowledge(type: string, seed: number = 0): SecurityKnowledgeEntry {
   const normalized = (type || '').toUpperCase().replace(/[-\s]/g, '_');
+  let base: SecurityKnowledgeEntry;
+
   if (SECURITY_KNOWLEDGE_MAP[normalized]) {
-    return SECURITY_KNOWLEDGE_MAP[normalized];
+    base = SECURITY_KNOWLEDGE_MAP[normalized];
+  } else if (normalized.includes('RATE_LIMIT') || normalized.includes('BRUTE_FORCE') || normalized.includes('THROTTLE')) {
+    base = SECURITY_KNOWLEDGE_MAP['MISSING_RATE_LIMITING'];
+  } else if (normalized.includes('SESSION_FIXATION') || normalized.includes('FIXATION') || normalized.includes('REGENERATE')) {
+    base = SECURITY_KNOWLEDGE_MAP['SESSION_FIXATION'];
+  } else if (normalized.includes('GITIGNORE') || normalized.includes('ENV_LEAK') || normalized.includes('GIT')) {
+    base = SECURITY_KNOWLEDGE_MAP['MISSING_GITIGNORE_ENV'];
+  } else if (normalized.includes('SEED') || normalized.includes('ADMIN') || normalized.includes('DEFAULT_CRED')) {
+    base = SECURITY_KNOWLEDGE_MAP['DEFAULT_ADMIN_CREDENTIALS'];
+  } else if (normalized.includes('AUTH') || normalized.includes('BYPASS')) {
+    base = SECURITY_KNOWLEDGE_MAP['AUTH_BYPASS'] || SECURITY_KNOWLEDGE_MAP['WEAK_AUTHENTICATION'];
+  } else if (normalized.includes('KEY') || normalized.includes('SECRET') || normalized.includes('CREDENTIAL')) {
+    base = SECURITY_KNOWLEDGE_MAP['HARDCODED_CREDENTIALS'];
+  } else if (normalized.includes('XSS') || normalized.includes('SCRIPT')) {
+    base = SECURITY_KNOWLEDGE_MAP['XSS'];
+  } else if (normalized.includes('COMMAND') || normalized.includes('RCE') || normalized.includes('SHELL')) {
+    base = SECURITY_KNOWLEDGE_MAP['COMMAND_INJECTION'];
+  } else if (normalized.includes('CORS') || normalized.includes('CONFIG')) {
+    base = SECURITY_KNOWLEDGE_MAP['INSECURE_CONFIG'];
+  } else if (normalized.includes('EVAL')) {
+    base = SECURITY_KNOWLEDGE_MAP['UNSAFE_EVAL'];
+  } else {
+    base = SECURITY_KNOWLEDGE_MAP['SQL_INJECTION'];
   }
-  return SECURITY_KNOWLEDGE_MAP['SQL_INJECTION'];
+
+  if (seed !== 0) {
+    return {
+      ...base,
+      videoTutorials: rotateArray(base.videoTutorials, seed),
+      officialDocs: rotateArray(base.officialDocs, seed),
+      communityThreads: rotateArray(base.communityThreads, seed)
+    };
+  }
+
+  return base;
 }

@@ -23,6 +23,20 @@ router.post('/:id/status', (req, res) => {
   res.json({ success: true, provider: updated });
 });
 
+// Set active / preferred AI provider
+router.post('/select', (req, res) => {
+  const { id } = req.body;
+  if (!id) {
+    return res.status(400).json({ success: false, error: 'Provider ID required' });
+  }
+
+  aiRouter.setActiveProvider(id);
+  const providers = Array.from(memoryStore.aiProviders.values())
+    .sort((a, b) => a.priority - b.priority);
+
+  res.json({ success: true, activeId: id, providers });
+});
+
 // Add or update an API Key securely
 router.post('/:id/api-key', (req, res) => {
   const { apiKey } = req.body;
@@ -40,3 +54,4 @@ router.post('/:id/api-key', (req, res) => {
 });
 
 export default router;
+

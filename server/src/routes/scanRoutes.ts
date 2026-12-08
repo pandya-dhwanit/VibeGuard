@@ -11,7 +11,8 @@ const router = Router();
 // Scan Project
 router.post('/project/:id', async (req, res) => {
   try {
-    const scan = await securityScanner.scanProject(req.params.id);
+    const modelId = req.body?.modelId || req.body?.providerId || (req.query?.modelId as string);
+    const scan = await securityScanner.scanProject(req.params.id, modelId);
     res.json({ success: true, scan });
   } catch (err: any) {
     console.error('[Scan Route Error]', err);

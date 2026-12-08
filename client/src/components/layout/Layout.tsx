@@ -32,6 +32,7 @@ export const Layout: React.FC<LayoutProps> = ({
           onOpenProjectModal={onOpenProjectModal}
           onOpenGitHubModal={onOpenGitHubModal}
           onNavigateToGuide={() => setCurrentTab('security-rules')}
+          onNavigateToProviders={() => setCurrentTab('providers')}
         />
 
         {/* Global Scan Banner when active */}

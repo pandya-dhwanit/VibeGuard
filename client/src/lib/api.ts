@@ -69,10 +69,42 @@ export const api = {
       method: 'POST'
     }),
   importGitHubRepo: (params: { repoUrl: string; token?: string; projectName?: string; branch?: string; autoScan?: boolean }) =>
-    fetchJson<{ success: boolean; project: Project; fileCount: number; scan?: Scan }>('/projects/import-github', {
+    fetchJson<{ success: boolean; project: Project; fileCount: number; files?: ProjectFile[]; scan?: Scan }>('/projects/import-github', {
       method: 'POST',
       body: JSON.stringify(params)
     }),
+  importZipProject: async (
+    file: File,
+    options?: { projectName?: string; language?: string; autoScan?: boolean; userId?: string }
+  ) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    if (options?.projectName) formData.append('projectName', options.projectName);
+    if (options?.language) formData.append('language', options.language);
+    if (options?.userId) formData.append('userId', options.userId);
+    formData.append('autoScan', String(options?.autoScan !== false));
+    const res = await fetch(`${API_BASE}/projects/import-zip`, {
+      method: 'POST',
+      headers: options?.userId ? { 'x-user-id': options.userId } : undefined,
+      body: formData
+    });
+    const contentType = res.headers.get('content-type') || '';
+    if (!contentType.includes('application/json')) {
+      const text = await res.text();
+      throw new Error(text.startsWith('<!') ? 'Server upload route unavailable' : text || `HTTP error ${res.status}`);
+    }
+    const data = await res.json();
+    if (!res.ok || data.success === false) {
+      throw new Error(data.error || `Upload failed with status ${res.status}`);
+    }
+    return data as {
+      success: boolean;
+      project: Project;
+      fileCount: number;
+      files: ProjectFile[];
+      scan?: Scan;
+    };
+  },
   getProjectFiles: (projectId: string) =>
     fetchJson<{ success: boolean; files: ProjectFile[] }>(`/projects/${projectId}/files`),
   getFileContent: (projectId: string, path: string) =>
@@ -91,16 +123,35 @@ export const api = {
     });
     return res.json();
   },
-  importFolder: (projectId: string, files: { path: string; content: string }[]) =>
+  importFolder: (projectId: string, files: { path: string; content: string }[], append?: boolean) =>
     fetchJson<{ success: boolean; fileCount: number; files: ProjectFile[] }>(`/projects/${projectId}/import-folder`, {
       method: 'POST',
-      body: JSON.stringify({ files })
+      body: JSON.stringify({ files, append })
     }),
+  importFolderProject: (
+    folderName: string,
+    files: { path: string; content: string }[],
+    options?: { language?: string; autoScan?: boolean; userId?: string }
+  ) =>
+    fetchJson<{ success: boolean; project: Project; fileCount: number; files: ProjectFile[]; scan?: Scan }>(
+      '/projects/import-folder',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          folderName,
+          files,
+          language: options?.language,
+          autoScan: options?.autoScan,
+          userId: options?.userId
+        })
+      }
+    ),
 
   // Scanner & Findings
-  scanProject: (projectId: string) =>
+  scanProject: (projectId: string, modelId?: string) =>
     fetchJson<{ success: boolean; scan: Scan }>(`/scan/project/${projectId}`, {
-      method: 'POST'
+      method: 'POST',
+      body: JSON.stringify({ modelId })
     }),
   getProjectScans: (projectId: string) =>
     fetchJson<{ success: boolean; scans: Scan[] }>(`/scan/project/${projectId}/scans`),
@@ -112,9 +163,10 @@ export const api = {
     fetchJson<{ success: boolean; vulnerability: Vulnerability }>(`/scan/vulnerabilities/${id}`),
 
   // Fixes
-  generateFix: (vulnerabilityId: string) =>
+  generateFix: (vulnerabilityId: string, modelId?: string) =>
     fetchJson<{ success: boolean; fix: AIFix; approval: ApprovalRequest }>(`/fixes/generate/${vulnerabilityId}`, {
-      method: 'POST'
+      method: 'POST',
+      body: JSON.stringify({ modelId })
     }),
   getFix: (id: string) => fetchJson<{ success: boolean; fix: AIFix }>(`/fixes/${id}`),
 
@@ -132,15 +184,20 @@ export const api = {
     }),
 
   // Pre-Code Scanner
-  scanPrompt: (prompt: string) =>
+  scanPrompt: (prompt: string, modelId?: string) =>
     fetchJson<PreCodeScanResult & { success: boolean }>('/prompt/scan', {
       method: 'POST',
-      body: JSON.stringify({ prompt })
+      body: JSON.stringify({ prompt, modelId })
     }),
 
   // AI Providers
   getAIProviders: () =>
     fetchJson<{ success: boolean; providers: AIProviderConfig[] }>('/ai-providers'),
+  selectActiveProvider: (id: string) =>
+    fetchJson<{ success: boolean; activeId: string; providers: AIProviderConfig[] }>('/ai-providers/select', {
+      method: 'POST',
+      body: JSON.stringify({ id })
+    }),
   updateProviderStatus: (id: string, status: string, cooldownSeconds?: number) =>
     fetchJson<{ success: boolean; provider: AIProviderConfig }>(`/ai-providers/${id}/status`, {
       method: 'POST',
@@ -214,5 +271,25 @@ export const api = {
   exportReportPDF: (projectId: string) =>
     fetchJson<{ success: boolean; message: string; reportUrl?: string }>(`/reports/${projectId}/export-pdf`, {
       method: 'POST'
+    }),
+
+  // Dynamic Antigravity AI Copilot Chat (Localhost / 0 API)
+  sendChatMessage: (data: {
+    message: string;
+    history?: { role: 'user' | 'assistant' | 'system'; content: string }[];
+    vulnerability?: any;
+    projectContext?: any;
+    modelTier?: string;
+    apiKey?: string;
+  }) =>
+    fetchJson<{
+      success: boolean;
+      reply: string;
+      suggestedQuestions: string[];
+      modelUsed: string;
+      timestamp: string;
+    }>('/chat', {
+      method: 'POST',
+      body: JSON.stringify(data)
     })
 };

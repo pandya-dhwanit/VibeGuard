@@ -35,7 +35,9 @@ export const SecurityLearningHubPage: React.FC = () => {
   const [selectedVulnType, setSelectedVulnType] = useState<string>('SQL_INJECTION');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [activeVideoIndex, setActiveVideoIndex] = useState<number>(0);
+  const [refreshSeed, setRefreshSeed] = useState<number>(0);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
+  const [refreshFeedback, setRefreshFeedback] = useState<string>('');
   const [copiedCode, setCopiedCode] = useState<boolean>(false);
 
   // Available vulnerability types from active findings or full library
@@ -49,17 +51,23 @@ export const SecurityLearningHubPage: React.FC = () => {
     (SECURITY_KNOWLEDGE_MAP[t]?.standardName || '').toLowerCase().includes(searchQuery.toLowerCase())
   );
 
-  const currentKnowledge: SecurityKnowledgeEntry = getSecurityKnowledge(selectedVulnType);
-  const currentVideo: VideoTutorial | undefined = currentKnowledge.videoTutorials[activeVideoIndex] || currentKnowledge.videoTutorials[0];
+  const currentKnowledge: SecurityKnowledgeEntry = getSecurityKnowledge(selectedVulnType, refreshSeed);
+  const currentVideo: VideoTutorial | undefined =
+    currentKnowledge.videoTutorials[activeVideoIndex % Math.max(1, currentKnowledge.videoTutorials.length)] ||
+    currentKnowledge.videoTutorials[0];
 
   const handleRefresh = () => {
     setIsRefreshing(true);
-    if (currentKnowledge.videoTutorials.length > 1) {
-      setActiveVideoIndex(prev => (prev + 1) % currentKnowledge.videoTutorials.length);
-    }
+    const nextSeed = refreshSeed + 1;
+    setRefreshSeed(nextSeed);
+    setActiveVideoIndex(prev => (prev + 1) % Math.max(1, currentKnowledge.videoTutorials.length));
+    setRefreshFeedback(`✨ Fresh Pack #${(nextSeed % 5) + 1} Loaded!`);
     setTimeout(() => {
       setIsRefreshing(false);
-    }, 500);
+    }, 350);
+    setTimeout(() => {
+      setRefreshFeedback('');
+    }, 2800);
   };
 
   const handleCopyCode = (code: string) => {
@@ -83,6 +91,11 @@ export const SecurityLearningHubPage: React.FC = () => {
               <span className="text-xs font-mono font-bold uppercase tracking-wider text-cyan-400">
                 Security Knowledge & Standards Portal
               </span>
+              {refreshFeedback && (
+                <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 font-mono text-[11px] font-bold animate-pulse">
+                  {refreshFeedback}
+                </span>
+              )}
             </div>
             <h1 className="text-2xl font-extrabold text-white tracking-tight font-mono">
               Learning Hub: Video Tutorials & Official Docs
@@ -92,14 +105,17 @@ export const SecurityLearningHubPage: React.FC = () => {
             </p>
           </div>
 
-          <button
-            onClick={handleRefresh}
-            disabled={isRefreshing}
-            className="px-4 py-2.5 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-500/40 text-cyan-200 font-mono text-xs font-bold flex items-center gap-2 transition-all shadow-md shrink-0"
-          >
-            <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-cyan-400' : ''}`} />
-            {isRefreshing ? 'Refreshing...' : '🔄 Refresh Suggestions'}
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              onClick={handleRefresh}
+              disabled={isRefreshing}
+              className="px-4 py-2.5 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-500/40 text-cyan-200 font-mono text-xs font-bold flex items-center gap-2 transition-all shadow-md active:scale-95"
+              title="Rotate and load fresh video tutorials, official docs, and community discussions"
+            >
+              <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-cyan-400' : ''}`} />
+              {isRefreshing ? 'Loading Fresh Packs...' : `🔄 Refresh Suggestions (Pack #${(refreshSeed % 5) + 1})`}
+            </button>
+          </div>
         </div>
 
         {/* Big Sub-Tab Switcher: VIDEOS vs OFFICIAL DOCS */}

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   Bot,
   User,
@@ -17,12 +17,18 @@ import {
   Filter,
   ArrowRight,
   ExternalLink,
-  Cpu
+  Cpu,
+  Boxes,
+  Database,
+  Layers,
+  ChevronDown,
+  ChevronUp
 } from 'lucide-react';
 import { useProject } from '../context/ProjectContext';
 import { Vulnerability } from '../types';
 import { SeverityBadge } from '../components/common/SeverityBadge';
 import { getSecurityKnowledge, SecurityKnowledgeEntry } from '../lib/securityKnowledgeHub';
+import { extractCodebaseContext } from '../lib/codebaseContextExtractor';
 import {
   sendChatMessage,
   generateDynamicSuggestions,
@@ -31,15 +37,19 @@ import {
 import { StructuredMessageRenderer } from '../components/chat/StructuredMessageRenderer';
 
 export const AISecurityChatbotPage: React.FC = () => {
-  const { activeProject, vulnerabilities } = useProject();
+  const { activeProject, vulnerabilities, activeFiles, selectedModel, setSelectedModel } = useProject();
   const [selectedVuln, setSelectedVuln] = useState<Vulnerability | null>(null);
   const [searchErrorQuery, setSearchErrorQuery] = useState<string>('');
   
+  // Codebase Stack Extraction
+  const projectContext = useMemo(() => extractCodebaseContext(activeFiles || []), [activeFiles]);
+  const [isStackAware, setIsStackAware] = useState<boolean>(true);
+  const [showStackDetails, setShowStackDetails] = useState<boolean>(false);
+
   // Chat state
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [inputPrompt, setInputPrompt] = useState<string>('');
   const [isTyping, setIsTyping] = useState<boolean>(false);
-  const [selectedModel, setSelectedModel] = useState<string>('antigravity-claude-3-7-sonnet');
   const [suggestedQuestions, setSuggestedQuestions] = useState<string[]>([]);
   const [suggestionSeed, setSuggestionSeed] = useState<number>(0);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -86,12 +96,17 @@ export const AISecurityChatbotPage: React.FC = () => {
     const initialSuggestions = generateDynamicSuggestions(vuln, 0);
     setSuggestedQuestions(initialSuggestions);
 
+    const stackNote = isStackAware && projectContext.summaryString
+      ? `\n\n🧩 **Auto-Detected Project Stack:** \`${projectContext.summaryString}\`\n*AI solutions will strictly utilize your project's installed packages and database models.*`
+      : '';
+
     setMessages([
       {
         id: `intro-${Date.now()}`,
         role: 'assistant',
         content: `### 🎯 Diagnostic & Remediation Summary
 Loaded Context: **${vuln.title}** in \`${vuln.file}\` (Line **${vuln.line}**).
+${stackNote}
 
 ### 🔍 Root Cause Analysis
 ${vuln.why}
@@ -108,7 +123,12 @@ ${knowledge.sampleFix.fixed}
 
 💬 **You can ask me any question!** Feel free to ask how to rewrite this in Python/Java/Go, how to write test cases, or general security architecture questions.`,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        modelUsed: 'Antigravity Claude 3.7 (Thinking)'
+        modelUsed: 'Antigravity Claude 3.7 (Thinking)',
+        followUpChips: [
+          "Explain this for non-technical managers & stakeholders",
+          "Generate an automated Jest regression test for this fix",
+          "Show me an attacker payload that attempts to bypass this fix"
+        ]
       }
     ]);
   };
@@ -156,7 +176,8 @@ ${knowledge.sampleFix.fixed}
         textToSend,
         activeContextVuln,
         [...messages, userMessage],
-        selectedModel
+        selectedModel,
+        isStackAware ? projectContext : undefined
       );
 
       const aiMessage: ChatMessage = {
@@ -165,7 +186,8 @@ ${knowledge.sampleFix.fixed}
         content: response.reply,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         modelUsed: response.modelUsed,
-        isOffTopic: response.isOffTopic
+        isOffTopic: response.isOffTopic,
+        followUpChips: response.suggestedQuestions
       };
 
       setMessages(prev => [...prev, aiMessage]);
@@ -235,14 +257,16 @@ ${knowledge.sampleFix.fixed}
               <select
                 value={selectedModel}
                 onChange={(e) => setSelectedModel(e.target.value)}
-                className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs text-white focus:outline-none focus:border-cyan-500 font-mono"
+                className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs text-white focus:outline-none focus:border-cyan-500 font-mono font-bold"
               >
-                <option value="antigravity-claude-3-7-sonnet">Antigravity Claude 3.7 (Thinking)</option>
-                <option value="antigravity-claude-3-6-sonnet">Antigravity Claude 3.6 (IaC & AST)</option>
-                <option value="antigravity-claude-3-5-sonnet">Antigravity Claude 3.5 (Security Logic)</option>
-                <option value="antigravity-pro">Antigravity AI Pro</option>
-                <option value="antigravity-flash">Antigravity AI Flash (Fast)</option>
-                <option value="gemini-1.5-pro">Google Gemini 1.5 Pro</option>
+                <option value="antigravity-gemini-3-8-flash">Gemini 3.8 Flash (High, Fast)</option>
+                <option value="antigravity-gemini-3-8-pro">Gemini 3.8 Pro (Extended Thinking)</option>
+                <option value="antigravity-gemini-3-7-flash">Gemini 3.7 Flash (High, Fast)</option>
+                <option value="antigravity-gemini-3-6-flash">Gemini 3.6 Flash (Medium, Fast)</option>
+                <option value="antigravity-gemini-3-1-pro">Gemini 3.1 Pro (Low)</option>
+                <option value="antigravity-claude-sonnet-4-6">Claude Sonnet 4.6 (Thinking)</option>
+                <option value="antigravity-claude-opus-4-6">Claude Opus 4.6 (Thinking)</option>
+                <option value="antigravity-gpt-oss-120b">GPT-OSS 120B (Medium)</option>
               </select>
             </div>
           </div>
@@ -360,6 +384,98 @@ ${knowledge.sampleFix.fixed}
             </button>
           </div>
 
+          {/* Project Stack & Dependency Awareness Banner */}
+          <div className="border-b border-slate-200 dark:border-[#1f293d] bg-cyan-500/5 dark:bg-cyan-950/20 text-xs font-mono">
+            <div className="p-2.5 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 truncate">
+                <div className="p-1 rounded bg-cyan-500/15 text-cyan-700 dark:text-cyan-400">
+                  <Boxes className="w-3.5 h-3.5" />
+                </div>
+                <div className="truncate">
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-bold text-[10px] text-cyan-800 dark:text-cyan-300 uppercase tracking-wider">
+                      PROJECT STACK:
+                    </span>
+                    <span className="text-[10px] text-slate-700 dark:text-slate-300 truncate font-semibold">
+                      {projectContext.summaryString || 'Generic Stack'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  onClick={() => setIsStackAware(!isStackAware)}
+                  className={`px-2.5 py-0.5 rounded text-[10px] font-bold transition-all ${
+                    isStackAware
+                      ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30'
+                      : 'bg-slate-200 dark:bg-slate-800 text-slate-500 border border-slate-300 dark:border-slate-700'
+                  }`}
+                  title="Toggle whether AI strictly utilizes your project's installed packages and models"
+                >
+                  {isStackAware ? '🧩 Stack-Aware ON' : 'Stack-Aware OFF'}
+                </button>
+
+                <button
+                  onClick={() => setShowStackDetails(!showStackDetails)}
+                  className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 transition-colors"
+                  title="View detected dependencies and database models"
+                >
+                  {showStackDetails ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                </button>
+              </div>
+            </div>
+
+            {/* Expandable Stack & Database Models Inspector */}
+            {showStackDetails && (
+              <div className="p-3 bg-white dark:bg-[#0b101c] border-t border-slate-200 dark:border-[#1f293d] space-y-2 text-[11px] animate-in fade-in duration-200">
+                <div className="grid grid-cols-2 gap-2 text-[10px]">
+                  <div className="p-2 rounded-lg bg-slate-50 dark:bg-[#121829] border border-slate-200 dark:border-slate-800">
+                    <span className="text-slate-400 font-bold block mb-0.5">Runtime & Framework</span>
+                    <span className="text-slate-800 dark:text-white font-bold">{projectContext.framework} ({projectContext.language})</span>
+                  </div>
+                  <div className="p-2 rounded-lg bg-slate-50 dark:bg-[#121829] border border-slate-200 dark:border-slate-800">
+                    <span className="text-slate-400 font-bold block mb-0.5">Database & ORM</span>
+                    <span className="text-slate-800 dark:text-white font-bold">{projectContext.orm || 'Standard Driver'} {projectContext.database ? `(${projectContext.database})` : ''}</span>
+                  </div>
+                </div>
+
+                {projectContext.databaseModels.length > 0 && (
+                  <div className="space-y-1">
+                    <span className="text-[10px] text-slate-400 font-bold flex items-center gap-1">
+                      <Database className="w-3 h-3 text-purple-400" /> Discovered Database Models & Fields:
+                    </span>
+                    <div className="flex flex-wrap gap-1">
+                      {projectContext.databaseModels.map((m, idx) => (
+                        <div key={idx} className="px-2 py-1 rounded bg-purple-500/10 border border-purple-500/20 text-purple-800 dark:text-purple-300 text-[10px]">
+                          <strong>{m.name}</strong>: <span className="opacity-80 font-sans">{m.fields.join(', ')}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {projectContext.allDependencies.length > 0 && (
+                  <div className="space-y-1">
+                    <span className="text-[10px] text-slate-400 font-bold flex items-center gap-1">
+                      <Boxes className="w-3 h-3 text-cyan-400" /> Installed Dependencies ({projectContext.allDependencies.length}):
+                    </span>
+                    <div className="flex flex-wrap gap-1 max-h-20 overflow-y-auto pr-1">
+                      {projectContext.allDependencies.slice(0, 25).map((d, idx) => (
+                        <span key={idx} className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-[9px]">
+                          {d}
+                        </span>
+                      ))}
+                      {projectContext.allDependencies.length > 25 && (
+                        <span className="px-1.5 py-0.5 rounded text-slate-400 text-[9px]">+{projectContext.allDependencies.length - 25} more</span>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
           {/* Messages Stream */}
           <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-slate-50/50 dark:bg-[#0a0e18]">
             {messages.map((msg) => {
@@ -388,6 +504,28 @@ ${knowledge.sampleFix.fixed}
                   }`}>
                     {/* Rich Structured Message Body */}
                     <StructuredMessageRenderer content={msg.content} />
+
+                    {/* ✨ Dynamic Smart Follow-up Chips */}
+                    {!isUser && msg.followUpChips && msg.followUpChips.length > 0 && (
+                      <div className="mt-3 pt-2.5 border-t border-slate-200/80 dark:border-slate-800/80 space-y-1.5 animate-in fade-in duration-200">
+                        <div className="flex items-center gap-1 text-[10px] font-mono font-bold text-cyan-700 dark:text-cyan-400">
+                          <Sparkles className="w-3 h-3 text-cyan-500 animate-pulse" />
+                          <span>Suggested Next Questions:</span>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {msg.followUpChips.map((chip, chipIdx) => (
+                            <button
+                              key={chipIdx}
+                              onClick={() => handleSendMessage(chip)}
+                              className="text-[11px] text-left px-2.5 py-1 rounded-lg bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-800 dark:text-cyan-300 border border-cyan-500/25 hover:border-cyan-500 font-sans font-medium transition-all truncate max-w-full hover:scale-[1.01]"
+                              title={`Ask: "${chip}"`}
+                            >
+                              ✨ {chip}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
 
                     {/* Footer Info */}
                     <div className="flex items-center justify-between mt-3 pt-2 border-t border-slate-200 dark:border-slate-800/80 text-[10px] font-mono opacity-75">
@@ -465,17 +603,23 @@ ${knowledge.sampleFix.fixed}
               }}
               className="flex items-center gap-3"
             >
-              <input
-                type="text"
+              <textarea
                 value={inputPrompt}
                 onChange={(e) => setInputPrompt(e.target.value)}
-                placeholder="Ask any question to VibeGuard AI (e.g. how to fix, explain in Python, test cases)..."
-                className="flex-1 bg-slate-100 dark:bg-[#121829] border border-slate-300 dark:border-slate-700 rounded-xl px-4 py-2.5 text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-cyan-500 transition-colors"
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    handleSendMessage();
+                  }
+                }}
+                rows={Math.min(6, Math.max(1, inputPrompt.split('\n').length))}
+                placeholder="Ask any dynamic question or paste code to Antigravity AI (Enter to send, Shift+Enter for new line)..."
+                className="flex-1 bg-slate-100 dark:bg-[#121829] border border-slate-300 dark:border-slate-700 rounded-xl px-4 py-2.5 text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-cyan-500 transition-colors resize-none font-sans"
               />
               <button
                 type="submit"
                 disabled={!inputPrompt.trim() || isTyping}
-                className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 disabled:opacity-40 text-white font-mono text-xs font-bold flex items-center gap-2 transition-all shadow-md shadow-cyan-500/20"
+                className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 disabled:opacity-40 text-white font-mono text-xs font-bold flex items-center gap-2 transition-all shadow-md shadow-cyan-500/20 shrink-0 self-end"
               >
                 <Send className="w-4 h-4" />
                 <span>Send</span>

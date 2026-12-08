@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useProject } from '../../context/ProjectContext';
+import { importFolderCodebase, extractFolderName } from '../../lib/folderImportService';
 
 interface UploadProjectModalProps {
   isOpen: boolean;
@@ -39,7 +40,7 @@ export const UploadProjectModal: React.FC<UploadProjectModalProps> = ({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
 
-  if (!isOpen || !activeProject) return null;
+  if (!isOpen) return null;
 
   const handleZipFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -52,14 +53,26 @@ export const UploadProjectModal: React.FC<UploadProjectModalProps> = ({
       setTimeout(() => setUploadState('EXTRACTING'), 400);
       setTimeout(() => setUploadState('ANALYZING'), 900);
 
-      const res = await api.uploadZip(activeProject.id, file);
-
-      setTimeout(() => {
-        setUploadState('COMPLETE');
-        setFileCount(res.fileCount || 0);
-        refreshFiles();
-        selectProjectById(activeProject.id);
-      }, 1400);
+      if (activeProject) {
+        const res = await api.uploadZip(activeProject.id, file);
+        setTimeout(() => {
+          setUploadState('COMPLETE');
+          setFileCount(res.fileCount || 0);
+          refreshFiles();
+          selectProjectById(activeProject.id);
+        }, 1400);
+      } else {
+        const res = await api.importZipProject(file, {
+          projectName: file.name.replace(/\.zip$/i, ''),
+          autoScan: true
+        });
+        setTimeout(() => {
+          setUploadState('COMPLETE');
+          setFileCount(res.fileCount || 0);
+          fetchProjects();
+          selectProjectById(res.project.id);
+        }, 1400);
+      }
     } catch (err: any) {
       setUploadState('IDLE');
       setError(err.message || 'Failed to extract ZIP archive');
@@ -73,37 +86,28 @@ export const UploadProjectModal: React.FC<UploadProjectModalProps> = ({
     setError('');
     setUploadState('UPLOADING');
 
-    const filesToUpload: { path: string; content: string }[] = [];
-
-    for (let i = 0; i < fileList.length; i++) {
-      const file = fileList[i];
-      const relativePath = (file as any).webkitRelativePath || file.name;
-
-      if (
-        relativePath.includes('node_modules/') ||
-        relativePath.includes('.git/') ||
-        relativePath.includes('dist/') ||
-        file.size > 2 * 1024 * 1024
-      ) {
-        continue;
-      }
-
-      try {
-        const text = await file.text();
-        filesToUpload.push({ path: relativePath, content: text });
-      } catch (e) {}
-    }
-
-    setUploadState('ANALYZING');
     try {
-      const res = await api.importFolder(activeProject.id, filesToUpload);
+      const res = await importFolderCodebase(fileList, {
+        projectId: activeProject?.id,
+        folderName: extractFolderName(fileList),
+        autoScan: true,
+        onProgress: (p) => {
+          if (p.phase === 'READING') setUploadState('ANALYZING');
+          if (p.phase === 'UPLOADING') setUploadState('UPLOADING');
+          if (p.phase === 'SCANNING') setUploadState('SCANNING');
+        }
+      });
+
       setUploadState('COMPLETE');
-      setFileCount(res.fileCount || filesToUpload.length);
+      setFileCount(res.fileCount);
+      await fetchProjects();
+      if (res.project?.id) {
+        selectProjectById(res.project.id);
+      }
       refreshFiles();
-      selectProjectById(activeProject.id);
     } catch (err: any) {
       setUploadState('IDLE');
-      setError(err.message || 'Failed to import folder');
+      setError(err.message || 'Failed to import directory folder (supports up to 3GB)');
     }
   };
 
@@ -165,7 +169,7 @@ export const UploadProjectModal: React.FC<UploadProjectModalProps> = ({
           <div>
             <h3 className="text-base font-bold text-white font-mono">Import & Link Codebase</h3>
             <p className="text-xs text-slate-400">
-              Active Project: <strong className="text-cyan-300">{activeProject.name}</strong>
+              Active Project: <strong className="text-cyan-300">{activeProject?.name || 'Create New Project'}</strong>
             </p>
           </div>
         </div>
@@ -330,7 +334,7 @@ export const UploadProjectModal: React.FC<UploadProjectModalProps> = ({
                 />
                 <FolderArchive className="w-12 h-12 text-cyan-400 mx-auto mb-3 opacity-80" />
                 <h4 className="text-sm font-bold text-white font-mono">Select or Drop ZIP File</h4>
-                <p className="text-xs text-slate-400 mt-1">Supports complete codebases and repositories up to 50MB</p>
+                <p className="text-xs text-slate-400 mt-1">Supports complete codebases and repositories up to 3GB</p>
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
@@ -349,8 +353,8 @@ export const UploadProjectModal: React.FC<UploadProjectModalProps> = ({
                   className="hidden"
                 />
                 <FolderUp className="w-12 h-12 text-purple-400 mx-auto mb-3 opacity-80" />
-                <h4 className="text-sm font-bold text-white font-mono">Select Entire Directory</h4>
-                <p className="text-xs text-slate-400 mt-1">Direct directory tree upload with client-side parsing</p>
+                <h4 className="text-sm font-bold text-white font-mono">Select Entire Directory (Folder)</h4>
+                <p className="text-xs text-slate-400 mt-1">High-speed async directory tree upload (supports up to <strong className="text-purple-300">3GB</strong>)</p>
                 <button
                   type="button"
                   onClick={() => folderInputRef.current?.click()}
